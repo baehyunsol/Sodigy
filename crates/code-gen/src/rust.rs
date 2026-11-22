@@ -696,9 +696,24 @@ fn lower_bytecode(
                 *early_return = true;
                 lines.push(format!("{indent_s}return CallResult::Exit({} as u8);", to_rvalue(&Memory::SSA(args[0]), session)));
             },
-            Intrinsic::Print => todo!(),
-            Intrinsic::EPrint => todo!(),
-            Intrinsic::Debug => todo!(),
+            Intrinsic::Print | Intrinsic::EPrint | Intrinsic::Debug => {
+                lines.push(format!("{indent_s}let chars_ptr = {};", to_rvalue(&Memory::SSA(args[0]), session)));
+                lines.push(format!("{indent_s}let buffer_ptr = *heap.data.get_unchecked(chars_ptr);"));
+                lines.push(format!("{indent_s}let start = *heap.data.get_unchecked(chars_ptr + 1);"));
+                lines.push(format!("{indent_s}let length = *heap.data.get_unchecked(chars_ptr + 2);"));
+                lines.push(format!("{indent_s}let chars = heap.data.get_unchecked((buffer_ptr + start)..(buffer_ptr + start + length));"));
+                lines.push(format!("{indent_s}let chars = chars.iter().map(|ch| char::from_u32_unchecked(*ch)).collect::<String>();"));
+
+                match intrinsic {
+                    Intrinsic::Print | Intrinsic::Debug => {
+                        lines.push(format!("{indent_s}print!(\"{{chars}}\");"));
+                    },
+                    Intrinsic::EPrint => {
+                        lines.push(format!("{indent_s}eprint!(\"{{chars}}\");"));
+                    },
+                    _ => unreachable!(),
+                }
+            },
             Intrinsic::RandomInt => todo!(),
             Intrinsic::Sleep => todo!(),
             Intrinsic::Nop0 | Intrinsic::Nop1 => {
