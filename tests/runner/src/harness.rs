@@ -1,4 +1,4 @@
-use crate::{CompileAndRun, CrateTest, FuzzResult, Meta};
+use crate::{CompileAndRun, CrateTest, FuzzResult, Meta, Scenario};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -15,6 +15,7 @@ pub struct TestHarness {
     pub crates: Option<Vec<CrateTest>>,
     pub compile_and_run: Option<Vec<CompileAndRun>>,
     pub fuzz: Option<Vec<FuzzResult>>,
+    pub scenario: Option<Vec<Scenario>>,
 }
 
 impl TestHarness {
@@ -38,5 +39,6 @@ pub enum TestSuite {
     Crates,
     CompileAndRun,
     Fuzz,
+    Scenario,
 }
 

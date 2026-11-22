@@ -14,6 +14,9 @@ cargo run -- cnr foo;
 # Runs "crates" test suite.
 cargo run -- crates;
 
+# Runs the fuzzer
+cargo run -- fuzz;
+
 # Runs all the test suites.
 cargo run -- all;
 ```
@@ -96,8 +99,12 @@ It runs `cargo test`, `cargo test --release` and `cargo doc` in every crates in 
 
 It also runs `cargo clippy` with curated flags.
 
+### fuzz
+
+It runs the fuzzer. When you run the full 
+
 ### Full test suite
 
 By running `cargo run -- all`, it runs all the test suites. It'll dump the result in a json format. It'll create a json file in the current working directory (where you run `cargo`). It'll create a copy in the `tests/log/`.
 
-The result file name looks like `sodigy-test-1f97fd703-linux.json`. It uses git commit hash and os name (linux | mac | windows) to identify itself. So, running the test suite in a dirty repositroy doesn't make much sense. Please make sure to commit changes before running the test.
+The result file name looks like `sodigy-test-1f97fd703-linux-x64.json`. It uses git commit hash, os name (linux | mac | windows | etc) and cpu isa (aarch64 | arm32 | x64 | x86 | riscv64 | riscv32 | wasm64 | wasm32 | etc) to identify itself. So, running the test suite in a dirty repositroy doesn't make much sense. Please make sure to commit changes before running the test.

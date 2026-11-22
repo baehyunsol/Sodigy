@@ -14,12 +14,14 @@ pub mod crate_test;
 pub mod fuzzer;
 pub mod harness;
 pub mod meta;
+pub mod scenario;
 
 pub use compile_and_run::{CompileAndRun, hash_dir};
 pub use crate_test::{CrateTest, CrateTestUnit};
 pub use fuzzer::{FuzzResult, FuzzTarget, Fuzzer};
 pub use harness::{TestHarness, TestSuite};
 pub use meta::{Meta, git};
+pub use scenario::Scenario;
 
 // If it fails to compile the sodigy-compiler, it panics.
 // It doesn't capture stderr.

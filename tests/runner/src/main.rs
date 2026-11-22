@@ -13,6 +13,7 @@ use sodigy_compiler_test::{
     find_root,
     get_sodigy_path,
     meta,
+    scenario,
 };
 use sodigy_fs_api::{
     WriteMode,
@@ -81,6 +82,7 @@ fn main() {
                     crates: None,
                     compile_and_run: Some(result),
                     fuzz: None,
+                    scenario: None,
                 };
 
                 write_string(
@@ -122,6 +124,7 @@ fn main() {
                     crates: Some(result),
                     compile_and_run: None,
                     fuzz: None,
+                    scenario: None,
                 };
 
                 write_string(
@@ -190,6 +193,39 @@ fn main() {
                 }
             }
         },
+        Some("scenario") => {
+            let parsed_args = ArgParser::new()
+                .optional_arg_flag("--output", ArgType::String)
+                .short_flag(&["--output"])
+                .args(ArgType::String, ArgCount::Leq(1))
+                .parse(&args, 2)
+                .map_err(|_| "cli error")
+                .unwrap();
+
+            let output_path = parsed_args.arg_flags.get("--output").map(|p| p.to_string());
+            let filter = parsed_args.get_args().get(0).map(|f| f.to_string());
+            let sodigy_path = get_sodigy_path(&root, false, false);
+            let metadata = output_path.as_ref().map(|_| meta::get());
+            let result = scenario::run_cases(filter, &root, &sodigy_path);
+
+            if let Some(output_path) = output_path {
+                let result = TestHarness {
+                    meta: metadata.unwrap(),
+                    critical_error: false,
+                    suites: vec![TestSuite::Scenario],
+                    crates: None,
+                    compile_and_run: None,
+                    fuzz: None,
+                    scenario: Some(result),
+                };
+
+                write_string(
+                    &output_path,
+                    &serde_json::to_string_pretty(&result).unwrap(),
+                    WriteMode::CreateOrTruncate,
+                ).unwrap();
+            }
+        },
         Some("all") => {
             let parsed_args = ArgParser::new()
                 .optional_arg_flag("--output", ArgType::String)
@@ -230,6 +266,7 @@ fn main() {
                 false,
                 false,
             ));
+            let scenario = Some(scenario::run_cases(None, &root, &sodigy_path));
             let empty_fuzz_result = empty_fuzzer.collect();
             let cnr_fuzz_result = cnr_fuzzer.collect();
 
@@ -248,10 +285,11 @@ fn main() {
             let result = TestHarness {
                 meta: metadata,
                 critical_error: false,
-                suites: vec![TestSuite::Crates, TestSuite::CompileAndRun, TestSuite::Fuzz],
+                suites: vec![TestSuite::Crates, TestSuite::CompileAndRun, TestSuite::Fuzz, TestSuite::Scenario],
                 crates,
                 compile_and_run: compile_and_run_result,
                 fuzz: Some(vec![empty_fuzz_result, cnr_fuzz_result]),
+                scenario,
             };
             let result = serde_json::to_string_pretty(&result).unwrap();
 
@@ -265,3 +303,4 @@ fn main() {
         None => todo!(),
     }
 }
+
