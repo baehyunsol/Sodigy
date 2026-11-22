@@ -83,3 +83,15 @@ pub fn diff_strings(a: &str, b: &str) -> String {
     unified_diff(Algorithm::Patience, a, b, 5, None)
 }
 
+pub fn check_filter(filter: &Option<String>, name: &str) -> bool {
+    match filter {
+        Some(filter) => match filter {
+            _ if filter.starts_with("^") && filter.ends_with("$") => name == filter.get(1..(filter.len() - 1)).unwrap(),
+            _ if filter.starts_with("^") => name.starts_with(filter.get(1..).unwrap()),
+            _ if filter.ends_with("$") => name.ends_with(filter.get(..(filter.len() - 1)).unwrap()),
+            _ => name.contains(filter),
+        },
+        None => true,
+    }
+}
+

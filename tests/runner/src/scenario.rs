@@ -1,8 +1,31 @@
+use crate::check_filter;
 use serde::{Deserialize, Serialize};
+use sodigy_fs_api::{
+    WriteMode,
+    create_dir,
+    exists,
+    join,
+    join3,
+    join4,
+    remove_dir_all,
+    write_string,
+};
+use sodigy_subprocess::{self as subprocess, Output};
+use std::time::Instant;
+
+mod sleep;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Scenario {
     pub name: String,
+    pub description: Option<String>,
+    pub elapsed_ms: u64,
+    pub error: Option<String>,
+}
+
+pub struct ScenarioInfo {
+    pub name: String,
+    pub description: Option<String>,
 }
 
 pub fn run_cases(
@@ -10,6 +33,86 @@ pub fn run_cases(
     root: &str,
     sodigy_path: &str,
 ) -> Vec<Scenario> {
-    todo!()
+    let mut result = vec![];
+    let tmp_dirs = join3(root, "tests", "scenario-tmp").unwrap();
+
+    if exists(&tmp_dirs) {
+        remove_dir_all(&tmp_dirs).unwrap();
+    }
+
+    create_dir(&tmp_dirs).unwrap();
+
+    for (info, run) in [
+        (sleep::info(), sleep::run),
+    ] {
+        if !check_filter(&filter, &info.name) {
+            continue;
+        }
+
+        let started_at = Instant::now();
+        let error = match run(root, sodigy_path) {
+            Ok(()) => None,
+            Err(e) => Some(e),
+        };
+        let elapsed_ms = Instant::now().duration_since(started_at).as_millis() as u64;
+
+        result.push(Scenario {
+            name: info.name.to_string(),
+            description: info.description.clone(),
+            elapsed_ms,
+            error,
+        });
+    }
+
+    result
+}
+
+pub struct Runner {
+    pub tmp_dir: String,
+    pub cwd: String,
+    pub sodigy_path: String,
+}
+
+impl Runner {
+    pub fn init(root: &str, sodigy_path: &str) -> Runner {
+        let tmp_dir = join4(root, "tests", "scenario-tmp", &format!("{:09x}", rand::random::<u64>() & 0xfff_fff_fff)).unwrap();
+        create_dir(&tmp_dir).unwrap();
+
+        Runner {
+            tmp_dir: tmp_dir.to_string(),
+            cwd: tmp_dir.to_string(),
+            sodigy_path: sodigy_path.to_string(),
+        }
+    }
+
+    pub fn run(&self, args: &[&str]) -> Result<Output, String> {
+        // TODO: make `check_nonzero_output` configurable
+        subprocess::run(&self.sodigy_path, args, &self.cwd, 30.0, false, true).map_err(
+            |e| format!("error while `runner.run({args:?})`: {e:?}")
+        )
+    }
+
+    pub fn chdir(&mut self, dir: &str) -> Result<(), String> {
+        self.cwd = join(&self.cwd, dir).map_err(
+            |e| format!("error while `runner.chdir({dir:?})`: {e:?}")
+        )?;
+        Ok(())
+    }
+
+    pub fn write_string(&self, path: &str, content: &str) -> Result<(), String> {
+        write_string(
+            &join(&self.cwd, path).unwrap(),
+            content,
+            WriteMode::CreateOrTruncate,
+        ).map_err(
+            |e| format!("error while `runner.write_string({path:?}, \"...\")`: {e:?}")
+        )
+    }
+
+    pub fn clean(self) -> Result<(), String> {
+        remove_dir_all(&self.tmp_dir).map_err(
+            |e| format!("error while `runner.clean()`: {e:?}")
+        )
+    }
 }
 

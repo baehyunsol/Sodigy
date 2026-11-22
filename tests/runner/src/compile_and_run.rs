@@ -1,3 +1,4 @@
+use crate::check_filter;
 use serde::{Deserialize, Serialize};
 use sodigy_fs_api::{
     FileError,
@@ -196,17 +197,8 @@ pub fn run_cases(
 
         let case_name = file_name(&file).unwrap();
 
-        if let Some(filter) = &filter {
-            let condition = match filter {
-                _ if filter.starts_with("^") && filter.ends_with("$") => case_name == filter.get(1..(filter.len() - 1)).unwrap(),
-                _ if filter.starts_with("^") => case_name.starts_with(filter.get(1..).unwrap()),
-                _ if filter.ends_with("$") => case_name.ends_with(filter.get(..(filter.len() - 1)).unwrap()),
-                _ => case_name.contains(filter),
-            };
-
-            if !condition {
-                continue;
-            }
+        if !check_filter(&filter, &case_name) {
+            continue;
         }
 
         cases.push(case_name);
