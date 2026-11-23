@@ -35,6 +35,7 @@ pub fn run_cases(
 ) -> Vec<Scenario> {
     let mut result = vec![];
     let tmp_dirs = join3(root, "tests", "scenario-tmp").unwrap();
+    let dump_output = filter.is_some();
 
     if exists(&tmp_dirs) {
         remove_dir_all(&tmp_dirs).unwrap();
@@ -50,7 +51,7 @@ pub fn run_cases(
         }
 
         let started_at = Instant::now();
-        let error = match run(root, sodigy_path) {
+        let error = match run(root, sodigy_path, dump_output) {
             Ok(()) => None,
             Err(e) => Some(e),
         };
@@ -64,6 +65,10 @@ pub fn run_cases(
         });
     }
 
+    if exists(&tmp_dirs) {
+        remove_dir_all(&tmp_dirs).unwrap();
+    }
+
     result
 }
 
@@ -71,10 +76,11 @@ pub struct Runner {
     pub tmp_dir: String,
     pub cwd: String,
     pub sodigy_path: String,
+    pub dump_output: bool,
 }
 
 impl Runner {
-    pub fn init(root: &str, sodigy_path: &str) -> Runner {
+    pub fn init(root: &str, sodigy_path: &str, dump_output: bool) -> Runner {
         let tmp_dir = join4(root, "tests", "scenario-tmp", &format!("{:09x}", rand::random::<u64>() & 0xfff_fff_fff)).unwrap();
         create_dir(&tmp_dir).unwrap();
 
@@ -82,12 +88,20 @@ impl Runner {
             tmp_dir: tmp_dir.to_string(),
             cwd: tmp_dir.to_string(),
             sodigy_path: sodigy_path.to_string(),
+            dump_output,
         }
     }
 
     pub fn run(&self, args: &[&str]) -> Result<Output, String> {
         // TODO: make `check_nonzero_output` configurable
-        subprocess::run(&self.sodigy_path, args, &self.cwd, 30.0, false, true).map_err(
+        subprocess::run(
+            &self.sodigy_path,
+            args,
+            &self.cwd,
+            30.0,
+            self.dump_output,
+            true,   // check_nonzero_output
+        ).map_err(
             |e| format!("error while `runner.run({args:?})`: {e:?}")
         )
     }
