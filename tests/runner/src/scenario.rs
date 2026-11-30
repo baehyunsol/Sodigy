@@ -93,6 +93,10 @@ impl Runner {
     }
 
     pub fn run(&self, args: &[&str]) -> Result<Output, String> {
+        if self.dump_output {
+            println!("--- run `sodigy {}` ---", args.join(" "));
+        }
+
         // TODO: make `check_nonzero_output` configurable
         subprocess::run(
             &self.sodigy_path,
@@ -107,6 +111,10 @@ impl Runner {
     }
 
     pub fn chdir(&mut self, dir: &str) -> Result<(), String> {
+        if self.dump_output {
+            println!("--- run `chdir {dir}` ---");
+        }
+
         self.cwd = join(&self.cwd, dir).map_err(
             |e| format!("error while `runner.chdir({dir:?})`: {e:?}")
         )?;

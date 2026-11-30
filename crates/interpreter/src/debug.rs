@@ -135,9 +135,9 @@ impl Session {
 
         let mut spans: Vec<RenderableSpan> = vec![];
 
-        if let Some(label) = self.call_stack.last() {
+        if let Some(label) = self.call_stack.last() && let Some(func_span) = self.func_spans.get(label) {
             spans.push(RenderableSpan {
-                span: self.func_spans.get(label).unwrap().clone(),
+                span: func_span.clone(),
                 auxiliary: true,
                 note: Some(String::from("code")),
             });

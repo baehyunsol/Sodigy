@@ -10,7 +10,7 @@ fn neg_number(n: Number) -> Number = Number {
 #[impl(std.op.add)]
 fn add_number(a: Number, b: Number) -> Number = {
     if a.is_inf() || b.is_inf() {
-        std.panic("TODO")
+        std.panic(f"TODO: ({a.numer} / {a.denom}) + ({b.numer} / {b.denom})")
     }
 
     else {
@@ -30,7 +30,7 @@ fn add_number(a: Number, b: Number) -> Number = {
 #[impl(std.op.sub)]
 fn sub_number(a: Number, b: Number) -> Number = {
     if a.is_inf() || b.is_inf() {
-        std.panic("TODO")
+        std.panic(f"TODO: ({a.numer} / {a.denom}) - ({b.numer} / {b.denom})")
     }
 
     else {
@@ -50,7 +50,7 @@ fn sub_number(a: Number, b: Number) -> Number = {
 #[impl(std.op.mul)]
 fn mul_number(a: Number, b: Number) -> Number = {
     if a.is_inf() || b.is_inf() {
-        std.panic("TODO")
+        std.panic(f"TODO: ({a.numer} / {a.denom}) * ({b.numer} / {b.denom})")
     }
 
     else {
@@ -70,7 +70,7 @@ fn mul_number(a: Number, b: Number) -> Number = {
 #[impl(std.op.div)]
 fn div_number(a: Number, b: Number) -> Number = {
     if a.is_inf() || b.is_inf() {
-        std.panic("TODO")
+        std.panic(f"TODO: ({a.numer} / {a.denom}) / ({b.numer} / {b.denom})")
     }
 
     else {
@@ -86,3 +86,4 @@ fn div_number(a: Number, b: Number) -> Number = {
         result.normalize()
     }
 };
+

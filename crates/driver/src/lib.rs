@@ -308,13 +308,13 @@ pub fn run_cli_command(command: CliCommand) -> Result<(), Error> {
                 ),
             }
         },
-        // TODO: Currently, it only works with `sodigy build --emit=bytecode-exe`.
-        //       I want it to also work with `sodigy build --emit=bytecode`.
         CliCommand::Interpret { bytecodes_path, check_allocator, debug_bytecode } => interpret(
             StoreIrAt::File(bytecodes_path.to_string()),
             *check_allocator,
             *debug_bytecode,
             &ir_dir,
+            ColorMode::Never,  // TODO: make it configurable
+            false,  // quiet (TODO: make it configurable)
         ),
         CliCommand::Clean => {
             if exists(&ir_dir) {
@@ -455,9 +455,16 @@ pub fn init_workers_and_compile(
 
     if run {
         match backend {
-            Some(Backend::Native) => interpret(StoreIrAt::IntermediateDir, check_allocator, debug_bytecode, &ir_dir),
-            Some(Backend::Interpret) => interpret(StoreIrAt::IntermediateDir, check_allocator, debug_bytecode, &ir_dir),
-            Some(Backend::MirInterpret) => interpret(StoreIrAt::IntermediateDir, check_allocator, debug_bytecode, &ir_dir),
+            Some(Backend::Native) => todo!(),
+            Some(Backend::Interpret) => interpret(
+                StoreIrAt::IntermediateDir,
+                check_allocator,
+                debug_bytecode,
+                &ir_dir,
+                color,
+                quiet,
+            ),
+            Some(Backend::MirInterpret) => todo!(),
             None => unreachable!(),
         }
     } else {
@@ -922,19 +929,47 @@ fn interpret(
     check_allocator: bool,
     debug_bytecode: bool,
     intermediate_dir: &str,
+    color: ColorMode,
+    quiet: bool,
 ) -> Result<(), Error> {
-    let exe_bytes = match exe {
-        StoreIrAt::File(f) => read_bytes(&f)?,
-        StoreIrAt::IntermediateDir => get_cached_ir(
-            intermediate_dir,
-            Stage::CodeGen,
+    let (exe_path, exe_bytes) = match exe {
+        StoreIrAt::File(f) => (Some(f.to_string()), read_bytes(&f)?),
+        StoreIrAt::IntermediateDir => (
             None,
-        )?.ok_or(Error::IrCacheNotFound(Stage::CodeGen))?,
+            get_cached_ir(
+                intermediate_dir,
+                Stage::CodeGen,
+                None,
+            )?.ok_or(Error::IrCacheNotFound(Stage::CodeGen))?,
+        ),
     };
 
     // `emit_irs_if_has_to` will encode `Vec<u8>` twice...
-    let exe_bytes = Vec::<u8>::decode(&exe_bytes)?;
-    let exe = sodigy_object_file::ObjectFile::decode(&exe_bytes)?;
+    let exe: ObjectFile = if is_binary_object_file(&exe_bytes) {
+        let exe_bytes: Vec<u8> = Endec::decode(&exe_bytes)?;
+        ObjectFile::decode(&exe_bytes)?
+    } else {
+        // If it's a readable object-file, it cannot be `StoreIrAt::IntermediateDir`... right?
+        let file = FileId::register(&exe_path.unwrap(), "object-file", FileKind::ObjectFile, &intermediate_dir)?;
+        match parse_object_file(&exe_bytes, file, &intermediate_dir) {
+            Ok(exe) => exe,
+            Err(e) => {
+                if !quiet {
+                    let e = sodigy_error::dump_errors(
+                        vec![e],  // errors
+                        vec![],   // warnings
+                        &intermediate_dir,
+                        DumpErrorOption::from(color),
+                        None,     // elapsed_ms
+                        false,    // show_summary
+                    );
+                    eprintln!("{e}");
+                }
+
+                return Err(Error::CompileError);
+            },
+        }
+    };
 
     match sodigy_interpreter::interpret(&exe, check_allocator, debug_bytecode, intermediate_dir) {
         Ok(()) => Ok(()),

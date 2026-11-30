@@ -518,15 +518,11 @@ fn call(
                     },
                     Intrinsic::RandomInt => todo!(),
                     Intrinsic::Sleep => {
-                        let n = *stack.ssa.get(&args[0]).unwrap() as usize;
-                        let (_, ns) = inspect_int(&heap.data, n);
-                        let n = match (ns.get(0), ns.get(1), ns.get(2)) {
-                            (Some(n), None, _) => *n as u64,
-                            (Some(a), Some(b), None) => *a as u64 | ((*b as u64) << 32),
-                            _ => u64::MAX,  // who cares?
-                        };
-
+                        let n = *stack.ssa.get(&args[0]).unwrap() as u64;
                         std::thread::sleep(std::time::Duration::from_millis(n));
+                        // Even though the return type is void, we have to put something in the register, so that
+                        // `stack.ssa.get(dst).unwrap()` won't panic.
+                        update(dst, 0, &mut stack, heap);
                     },
                     Intrinsic::Nop0 => {},
                     Intrinsic::Nop1 => {
