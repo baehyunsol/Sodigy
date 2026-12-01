@@ -441,7 +441,6 @@ fn lex_hex_128(b: &[u8], cursor: &mut usize, file: FileId) -> Result<u128, Error
 }
 
 fn lex_hex_large(b: &[u8], cursor: &mut usize, file: FileId) -> Result<BigInt, Error> {
-    let hex_end = *cursor;
     let start = *cursor;
 
     loop {
@@ -453,7 +452,7 @@ fn lex_hex_large(b: &[u8], cursor: &mut usize, file: FileId) -> Result<BigInt, E
         }
     }
 
-    match BigInt::parse_positive_hex(&b[start..hex_end]) {
+    match BigInt::parse_positive_hex(&b[start..*cursor]) {
         Ok(n) => Ok(n),
         // I want `parse_positive_hex` to return a proper error type
         Err(()) => todo!(),
