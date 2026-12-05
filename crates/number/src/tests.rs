@@ -13,7 +13,9 @@ use crate::{
     or_bi,
     rem_bi,
     rem_ubi,
+    shl_bi,
     shl_ubi,
+    shr_bi,
     shr_ubi,
     sub_bi,
     sub_ubi,
@@ -213,8 +215,6 @@ fn u128_bi_arith_test() {
             }
         }
 
-        let u128_a = u128::try_from(&BigInt { is_neg: false, nums: nums_a.to_vec() }).unwrap();
-
         for shift in [
             0, 1, 2, 3, 4,
             14, 15, 16, 17, 18,
@@ -223,22 +223,22 @@ fn u128_bi_arith_test() {
             94, 95, 96, 97, 98,
             126, 127, 128,
         ] {
-            if let Some(answer) = u128_a.checked_shl(shift) {
-                let nums_k = shl_ubi(nums_a, shift);
-                let bi_k = BigInt { is_neg: false, nums: nums_k };
+            if let Some(answer) = i128_a.checked_shl(shift) {
+                let (is_neg_k, nums_k) = shl_bi(*is_neg_a, nums_a, shift);
+                let bi_k = BigInt { is_neg: is_neg_k, nums: nums_k };
 
-                if let Ok(u128_k) = u128::try_from(&bi_k) {
-                    assert_eq!(u128_k, answer);
-                    sodigy_arith_test.push(format!("{u128_a} << {shift} == {u128_k}"));
+                if let Ok(i128_k) = i128::try_from(&bi_k) {
+                    assert_eq!(i128_k, answer);
+                    sodigy_arith_test.push(format!("{i128_a} << {shift} == {i128_k}"));
                 }
             }
 
-            if let Some(answer) = u128_a.checked_shr(shift) {
-                let nums_l = shr_ubi(nums_a, shift);
-                let bi_l = BigInt { is_neg: false, nums: nums_l };
-                let u128_l = u128::try_from(&bi_l).unwrap();
-                assert_eq!(u128_l, answer);
-                sodigy_arith_test.push(format!("{u128_a} >> {shift} == {u128_l}"));
+            if let Some(answer) = i128_a.checked_shr(shift) {
+                let (is_neg_l, nums_l) = shr_bi(*is_neg_a, nums_a, shift);
+                let bi_l = BigInt { is_neg: is_neg_l, nums: nums_l };
+                let i128_l = i128::try_from(&bi_l).unwrap();
+                assert_eq!(i128_l, answer);
+                sodigy_arith_test.push(format!("{i128_a} >> {shift} == {i128_l}"));
             }
         }
 
@@ -250,6 +250,8 @@ fn u128_bi_arith_test() {
             assert_eq!(i128_m, answer);
             sodigy_arith_test.push(format!("!{i128_a} == {i128_m}"));
         }
+
+        let u128_a = u128::try_from(&BigInt { is_neg: false, nums: nums_a.to_vec() }).unwrap();
 
         for long_shift in [
             8, 16, 24, 32,
@@ -274,11 +276,11 @@ fn u128_bi_arith_test() {
             assert_eq!(&double_a, &shifted_less_back);
             sodigy_arith_test.push(format!("({u128_a} << {long_shift}) >> {} == {u128_a} * 2", long_shift - 1));
         }
+    }
 
-        for (i, expr) in sodigy_arith_test.iter().enumerate() {
-            println!("#[name(\"std.auto-arith-test-{i}\")]");
-            println!("assert {expr};\n");
-        }
+    for (i, expr) in sodigy_arith_test.iter().enumerate() {
+        println!("#[name(\"std.auto-arith-test-{i}\")]");
+        println!("assert {expr};\n");
     }
 }
 

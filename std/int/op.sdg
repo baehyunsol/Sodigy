@@ -12,6 +12,11 @@ mod tests;
 fn neg_int(a: Int) -> Int;
 
 #[built_in]
+#[impl(std.op.not)]
+#[lang_item("built_in.not_int")]
+fn not_int(a: Int) -> Int;
+
+#[built_in]
 #[impl(std.op.add)]
 #[lang_item("built_in.add_int")]
 fn add_int(a: Int, b: Int) -> Int;
@@ -76,8 +81,8 @@ fn shr_int_built_in(a: Int, b: Scalar) -> Int;
 #[impl(std.op.shr)]
 #[lang_item("fn.shr_int")]
 fn shr_int(a: Int, b: Int) -> Int = match (a, b) {
-    (..0, _) => -shr_int(-a, b),
     (_, ..0) => shl_int(a, -b),
+    (..0, 65536..) => -1,
     (_, 65536..) => 0,
     _ => shr_int_built_in(a, b as! <Scalar>),
 };
@@ -89,9 +94,8 @@ fn shl_int_built_in(a: Int, b: Scalar) -> Int;
 #[impl(std.op.shl)]
 #[lang_item("fn.shl_int")]
 fn shl_int(a: Int, b: Int) -> Int = match (a, b) {
-    (..0, _) => -shl_int(-a, b),
     (_, ..0) => shr_int(a, -b),
-    (1.., 65536..) => std.panic("Integer Overflow"),
+    (..0 | 1.., 65536..) => std.panic("Integer Overflow"),
     _ => shl_int_built_in(a, b as! <Scalar>),
 };
 

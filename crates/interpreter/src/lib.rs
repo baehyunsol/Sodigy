@@ -10,17 +10,20 @@ use sodigy_mir::Intrinsic;
 use sodigy_number::{
     BigInt,
     add_bi,
+    and_bi,
     div_bi,
     eq_bi,
     gt_bi,
     ilog2_ubi,
     lt_bi,
     mul_bi,
+    or_bi,
     neg_bi,
     rem_bi,
     shl_ubi,
     shr_ubi,
     sub_bi,
+    xor_bi,
 };
 use sodigy_object_file::{
     BasicBlock,
@@ -341,6 +344,9 @@ fn call(
                                     Intrinsic::MulInt => mul_bi(lhs_neg, lhs, rhs_neg, rhs),
                                     Intrinsic::DivInt => div_bi(lhs_neg, lhs, rhs_neg, rhs),
                                     Intrinsic::RemInt => rem_bi(lhs_neg, lhs, rhs_neg, rhs),
+                                    Intrinsic::BitAndInt => and_bi(lhs_neg, lhs, rhs_neg, rhs),
+                                    Intrinsic::BitOrInt => or_bi(lhs_neg, lhs, rhs_neg, rhs),
+                                    Intrinsic::XorInt => xor_bi(lhs_neg, lhs, rhs_neg, rhs),
                                     _ => todo!(),
                                 };
                                 let v = Value::Int(BigInt {

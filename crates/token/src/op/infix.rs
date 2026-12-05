@@ -54,10 +54,11 @@ impl InfixOp {
             InfixOp::BitOr => "op.bit_or",
             InfixOp::LogicAnd => "op.logic_and",
             InfixOp::LogicOr => "op.logic_or",
+            InfixOp::Xor => "op.xor",
 
             // It's not a "real" operator. HIR should desugar all the pipelines.
+            // TODO: Do we still have pipelines...??
             InfixOp::Pipeline => unreachable!(),
-            _ => panic!("TODO: {self:?}"),
         }
     }
 
