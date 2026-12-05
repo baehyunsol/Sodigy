@@ -11,6 +11,10 @@ pub enum Bool = {
     True,
 };
 
+// TODO: If we can guarantee that `False` is always 0 and `True` is always 1, we can remove the branch.
+#[impl(std.op.not)]
+fn not_bool(a: Bool) -> Bool = if a { Bool.False } else { Bool.True };
+
 // TODO: Again, I have to assure that `transmute(Bool) -> Scalar` is always safe...
 #[impl(std.op.eq)]
 fn eq_bool(a: Bool, b: Bool) -> Bool = std.scalar.eq_scalar(std.transmute(a), std.transmute(b));
@@ -20,3 +24,4 @@ fn bool_to_int(a: Bool) -> Int = scalar_to_int_built_in(a as <Scalar>);
 
 #[impl(std.convert.convert)]
 fn bool_to_scalar(a: Bool) -> Scalar = std.transmute(a);
+

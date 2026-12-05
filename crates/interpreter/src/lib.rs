@@ -318,7 +318,8 @@ fn call(
                     Intrinsic::EqInt |
                     Intrinsic::GtInt |
                     Intrinsic::BitAndInt |
-                    Intrinsic::BitOrInt => {
+                    Intrinsic::BitOrInt |
+                    Intrinsic::XorInt => {
                         let lhs_ptr = *stack.ssa.get(&args[0]).unwrap() as usize;
                         let (lhs_neg, lhs) = inspect_int(&heap.data, lhs_ptr);
 
@@ -332,7 +333,8 @@ fn call(
                             Intrinsic::DivInt |
                             Intrinsic::RemInt |
                             Intrinsic::BitAndInt |
-                            Intrinsic::BitOrInt => {
+                            Intrinsic::BitOrInt |
+                            Intrinsic::XorInt => {
                                 let (is_neg, nums) = match intrinsic {
                                     Intrinsic::AddInt => add_bi(lhs_neg, lhs, rhs_neg, rhs),
                                     Intrinsic::SubInt => sub_bi(lhs_neg, lhs, rhs_neg, rhs),

@@ -65,6 +65,11 @@ fn bit_and_int(a: Int, b: Int) -> Int;
 fn bit_or_int(a: Int, b: Int) -> Int;
 
 #[built_in]
+#[impl(std.op.xor)]
+#[lang_item("built_in.xor_int")]
+fn xor_int(a: Int, b: Int) -> Int;
+
+#[built_in]
 #[lang_item("built_in.shr_int")]
 fn shr_int_built_in(a: Int, b: Scalar) -> Int;
 
@@ -89,3 +94,4 @@ fn shl_int(a: Int, b: Int) -> Int = match (a, b) {
     (1.., 65536..) => std.panic("Integer Overflow"),
     _ => shl_int_built_in(a, b as! <Scalar>),
 };
+

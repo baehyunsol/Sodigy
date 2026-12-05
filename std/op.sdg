@@ -5,8 +5,10 @@ use std.bool.Bool;
 #[lang_item_generics("op.neg.generic.0")]
 fn neg<T>(x: T) -> T;
 
+#[poly]
 #[lang_item("op.not")]
-fn not(x: Bool) -> Bool = if x { Bool.False } else { Bool.True };
+#[lang_item_generics("op.not.generic.0")]
+fn not<T>(x: T) -> T;
 
 #[poly]
 #[lang_item("op.add")]
@@ -124,6 +126,11 @@ fn bit_and<T, U, V>(lhs: T, rhs: U) -> V;
 fn bit_or<T, U, V>(lhs: T, rhs: U) -> V;
 
 #[poly]
+#[lang_item("op.xor")]
+#[lang_item_generics("op.xor.generic.0", "op.xor.generic.1", "op.xor.generic.2")]
+fn xor<T, U, V>(lhs: T, rhs: U) -> V;
+
+#[poly]
 #[lang_item("op.shr")]
 #[lang_item_generics("op.shr.generic.0", "op.shr.generic.1", "op.shr.generic.2")]
 fn shr<T, U, V>(lhs: T, rhs: U) -> V;
@@ -132,3 +139,4 @@ fn shr<T, U, V>(lhs: T, rhs: U) -> V;
 #[lang_item("op.shl")]
 #[lang_item_generics("op.shl.generic.0", "op.shl.generic.1", "op.shl.generic.2")]
 fn shl<T, U, V>(lhs: T, rhs: U) -> V;
+

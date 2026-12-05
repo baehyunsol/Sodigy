@@ -573,14 +573,18 @@ fn lower_bytecode(
             Intrinsic::DivInt |
             Intrinsic::RemInt |
             Intrinsic::BitAndInt |
-            Intrinsic::BitOrInt => {
+            Intrinsic::BitOrInt |
+            Intrinsic::XorInt => {
                 let func = match intrinsic {
                     Intrinsic::AddInt => "add_bi",
                     Intrinsic::SubInt => "sub_bi",
                     Intrinsic::MulInt => "mul_bi",
                     Intrinsic::DivInt => "div_bi",
                     Intrinsic::RemInt => "rem_bi",
-                    _ => todo!(),
+                    Intrinsic::BitAndInt => "and_bi",
+                    Intrinsic::BitOrInt => "or_bi",
+                    Intrinsic::XorInt => "xor_bi",
+                    _ => unreachable!(),
                 };
                 lines.push(format!("{indent_s}let (lhs_is_neg, lhs_nums) = heap.inspect_int({});", to_rvalue(&Memory::SSA(args[0]), session)));
                 lines.push(format!("{indent_s}let (rhs_is_neg, rhs_nums) = heap.inspect_int({});", to_rvalue(&Memory::SSA(args[1]), session)));
@@ -714,7 +718,9 @@ fn lower_bytecode(
                     _ => unreachable!(),
                 }
             },
-            Intrinsic::RandomInt => todo!(),
+            Intrinsic::RandomInt => {
+                lines.push(format!("{indent_s}{} = todo!(\"Intrinsic::RandomInt\");", to_lvalue(dst, session)));
+            },
             Intrinsic::Sleep => todo!(),
             Intrinsic::Nop0 | Intrinsic::Nop1 => {
                 // Some bytecode might read the return value of this operation.

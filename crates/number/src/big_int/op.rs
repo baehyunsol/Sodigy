@@ -8,21 +8,23 @@ use std::cmp::Ordering;
 pub(crate) fn gcd_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
     if rhs == [0] {
         lhs.to_vec()
-    }
-
-    else {
+    } else {
         gcd_ubi(rhs, &rem_ubi(lhs, rhs))
     }
 }
 
 pub fn neg_bi(rhs_neg: bool, rhs: &[u32]) -> (bool, Vec<u32>) {
+    // println!("-{:?}", (rhs_neg, rhs));
     if rhs == [0] {
         (false, vec![0])
-    }
-
-    else {
+    } else {
         (!rhs_neg, rhs.to_vec())
     }
+}
+
+pub fn not_bi(rhs_neg: bool, rhs: &[u32]) -> (bool, Vec<u32>) {
+    // println!("!{:?}", (rhs_neg, rhs));
+    todo!()
 }
 
 pub fn add_bi(
@@ -437,11 +439,31 @@ pub fn shr_ubi(lhs: &[u32], rhs: u32) -> Vec<u32> {
     }
 }
 
+pub fn and_bi(
+    lhs_neg: bool,
+    lhs: &[u32],
+    rhs_neg: bool,
+    rhs: &[u32],
+) -> (bool, Vec<u32>) {
+    // println!("{:?} & {:?}", (lhs_neg, lhs), (rhs_neg, rhs));
+    todo!()  // what should I do with the signs?
+}
+
 pub fn and_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
     let len = lhs.len().max(rhs.len());
     (0..len).map(
         |i| lhs.get(i).unwrap_or(&0) & rhs.get(i).unwrap_or(&0)
     ).collect()
+}
+
+pub fn or_bi(
+    lhs_neg: bool,
+    lhs: &[u32],
+    rhs_neg: bool,
+    rhs: &[u32],
+) -> (bool, Vec<u32>) {
+    // println!("{:?} | {:?}", (lhs_neg, lhs), (rhs_neg, rhs));
+    todo!()  // what should I do with the signs?
 }
 
 pub fn or_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
@@ -450,3 +472,21 @@ pub fn or_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
         |i| lhs.get(i).unwrap_or(&0) | rhs.get(i).unwrap_or(&0)
     ).collect()
 }
+
+pub fn xor_bi(
+    lhs_neg: bool,
+    lhs: &[u32],
+    rhs_neg: bool,
+    rhs: &[u32],
+) -> (bool, Vec<u32>) {
+    // println!("{:?} ^ {:?}", (lhs_neg, lhs), (rhs_neg, rhs));
+    todo!()  // what should I do with the signs?
+}
+
+pub fn xor_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
+    let len = lhs.len().max(rhs.len());
+    (0..len).map(
+        |i| lhs.get(i).unwrap_or(&0) ^ rhs.get(i).unwrap_or(&0)
+    ).collect()
+}
+
