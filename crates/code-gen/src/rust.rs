@@ -558,9 +558,11 @@ fn lower_bytecode(
             lines.push(format!("{indent_s}{} = new_tuple as u32;", to_lvalue(dst, session)));
         },
         Bytecode::Intrinsic { intrinsic, args, dst, .. } => match intrinsic {
-            Intrinsic::NegInt => {
+            Intrinsic::NegInt |
+            Intrinsic::NotInt => {
                 let func = match intrinsic {
                     Intrinsic::NegInt => "neg_bi",
+                    Intrinsic::NotInt => "not_bi",
                     _ => unreachable!(),
                 };
                 lines.push(format!("{indent_s}let (is_neg, nums) = heap.inspect_int({});", to_rvalue(&Memory::SSA(args[0]), session)));
@@ -608,14 +610,14 @@ fn lower_bytecode(
             },
             Intrinsic::ShrInt | Intrinsic::ShlInt => {
                 let func = match intrinsic {
-                    Intrinsic::ShrInt => "shr_ubi",
-                    Intrinsic::ShlInt => "shl_ubi",
+                    Intrinsic::ShrInt => "shr_bi",
+                    Intrinsic::ShlInt => "shl_bi",
                     _ => unreachable!(),
                 };
 
                 lines.push(format!("{indent_s}let (is_neg, lhs) = heap.inspect_int({})", to_rvalue(&Memory::SSA(args[0]), session)));
                 lines.push(format!("{indent_s}let rhs = {};", to_rvalue(&Memory::SSA(args[1]), session)));
-                lines.push(format!("{indent_s}let nums = {func}(lhs, rhs);"));
+                lines.push(format!("{indent_s}let (is_neg, nums) = {func}(is_neg, lhs, rhs);"));
                 lines.push(format!("{indent_s}{} = heap.alloc_int(is_neg, &nums);", to_lvalue(dst, session)));
             },
             Intrinsic::Ilog2Int => {

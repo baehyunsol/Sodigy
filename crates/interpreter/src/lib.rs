@@ -19,9 +19,10 @@ use sodigy_number::{
     mul_bi,
     or_bi,
     neg_bi,
+    not_bi,
     rem_bi,
-    shl_ubi,
-    shr_ubi,
+    shl_bi,
+    shr_bi,
     sub_bi,
     xor_bi,
 };
@@ -312,6 +313,18 @@ fn call(
                         let ptr = heap.alloc_value(&v);
                         update(dst, ptr, &mut stack, heap);
                     },
+                    Intrinsic::NotInt => {
+                        let rhs_ptr = *stack.ssa.get(&args[0]).unwrap() as usize;
+                        let (rhs_neg, rhs) = inspect_int(&heap.data, rhs_ptr);
+                        let (is_neg, nums) = not_bi(rhs_neg, rhs);
+
+                        let v = Value::Int(BigInt {
+                            is_neg,
+                            nums,
+                        });
+                        let ptr = heap.alloc_value(&v);
+                        update(dst, ptr, &mut stack, heap);
+                    },
                     Intrinsic::AddInt |
                     Intrinsic::SubInt |
                     Intrinsic::MulInt |
@@ -368,9 +381,9 @@ fn call(
                         let (is_neg, lhs) = inspect_int(&heap.data, lhs_ptr);
                         let rhs = *stack.ssa.get(&args[1]).unwrap();
 
-                        let nums = match intrinsic {
-                            Intrinsic::ShrInt => shr_ubi(lhs, rhs),
-                            Intrinsic::ShlInt => shl_ubi(lhs, rhs),
+                        let (is_neg, nums) = match intrinsic {
+                            Intrinsic::ShrInt => shr_bi(is_neg, lhs, rhs),
+                            Intrinsic::ShlInt => shl_bi(is_neg, lhs, rhs),
                             _ => unreachable!(),
                         };
                         let v = Value::Int(BigInt {

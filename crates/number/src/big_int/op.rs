@@ -82,7 +82,8 @@ pub fn sub_bi(
         ),
         _ => {
             let (abs_diff, is_neg) = sub_ubi_worker(lhs, rhs);
-            (lhs_neg ^ is_neg, abs_diff)
+            let is_neg = if abs_diff == [0] { false } else { lhs_neg ^ is_neg };
+            (is_neg, abs_diff)
         },
     }
 }
@@ -317,7 +318,9 @@ pub fn rem_bi(
                 pow_rem = (pow_rem * big_rem) % d;
             }
 
-            (lhs_neg, vec![(accum % d) as u32])
+            let rem = (accum % d) as u32;
+            let is_neg = if rem == 0 { false } else { lhs_neg };
+            (is_neg, vec![rem])
         },
         _ => {
             let (qn, q) = div_bi(lhs_neg, lhs, rhs_neg, rhs);
@@ -369,9 +372,10 @@ pub fn shl_bi(
 }
 
 pub fn shl_ubi(lhs: &[u32], rhs: u32) -> Vec<u32> {
-    match rhs {
-        0 => lhs.to_vec(),
-        1..32 => {
+    match (lhs, rhs) {
+        ([0], _) => vec![0],
+        (_, 0) => lhs.to_vec(),
+        (_, 1..32) => {
             let mut result = vec![0; lhs.len() + 1];
 
             for (i, lhs) in lhs.iter().enumerate() {
@@ -384,12 +388,12 @@ pub fn shl_ubi(lhs: &[u32], rhs: u32) -> Vec<u32> {
             remove_suffix_0(&mut result);
             result
         },
-        32 => {
+        (_, 32) => {
             let mut result = lhs.to_vec();
             result.insert(0, 0);
             result
         },
-        33..64 => {
+        (_, 33..64) => {
             let mut result = vec![0; lhs.len() + 2];
 
             for (i, lhs) in lhs.iter().enumerate() {
@@ -402,7 +406,7 @@ pub fn shl_ubi(lhs: &[u32], rhs: u32) -> Vec<u32> {
             remove_suffix_0(&mut result);
             result
         },
-        64 => {
+        (_, 64) => {
             let mut result = lhs.to_vec();
             result.insert(0, 0);
             result.insert(0, 0);
@@ -493,9 +497,11 @@ pub fn and_bi(
 
 pub fn and_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
     let len = lhs.len().max(rhs.len());
-    (0..len).map(
+    let mut result: Vec<u32> = (0..len).map(
         |i| lhs.get(i).unwrap_or(&0) & rhs.get(i).unwrap_or(&0)
-    ).collect()
+    ).collect();
+    remove_suffix_0(&mut result);
+    result
 }
 
 pub fn or_bi(
@@ -537,8 +543,10 @@ pub fn xor_bi(
 
 pub fn xor_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
     let len = lhs.len().max(rhs.len());
-    (0..len).map(
+    let mut result: Vec<u32> = (0..len).map(
         |i| lhs.get(i).unwrap_or(&0) ^ rhs.get(i).unwrap_or(&0)
-    ).collect()
+    ).collect();
+    remove_suffix_0(&mut result);
+    result
 }
 
