@@ -49,7 +49,8 @@ impl fmt::Display for RustModule {
 }
 
 pub struct RustFunc {
-    r#unsafe: bool,
+    unsafe_fn: bool,
+    unsafe_body: bool,
     name: String,
     params: String,
     return_type: String,
@@ -60,12 +61,14 @@ impl fmt::Display for RustFunc {
     fn fmt(&self, fmt: &mut fmt::Formatter) -> Result<(), fmt::Error> {
         write!(
             fmt,
-            "{}fn {}({}) -> {} {{\n{}\n}}",
-            if self.r#unsafe { "unsafe " } else { "" },
+            "{}fn {}({}) -> {} {{{}\n{}\n{}}}",
+            if self.unsafe_fn { "unsafe " } else { "" },
             self.name,
             self.params,
             self.return_type,
+            if self.unsafe_body { " unsafe {" } else { "" },
             self.body,
+            if self.unsafe_body { "}" } else { "" },
         )
     }
 }
@@ -84,6 +87,11 @@ pub fn lower_to_single_module(mut object_file: ObjectFile) -> RustModule {
 
     funcs.sort_by_key(|f| f.name.clone());
     funcs.push(lower_main(object_file.entry));
+
+    // It hinders my debugging...
+    prefixes.push(String::from("#![allow(unused_unsafe)]"));
+    prefixes.push(String::from("#![allow(unused_variables)]"));
+    prefixes.push(String::from("#![allow(unused_mut)]"));
 
     // dependencies
     prefixes.push(RUNNER.to_string());
@@ -153,7 +161,8 @@ fn lower_main(entry: Entry) -> RustFunc {
     let body = format!("    unsafe {{\n{body}\n    }}");
 
     RustFunc {
-        r#unsafe: false,
+        unsafe_fn: false,
+        unsafe_body: true,
         name: String::from("main"),
         params: String::new(),
         return_type: String::from("std::process::ExitCode"),
@@ -232,7 +241,8 @@ fn lower_data(hash: ExprHash, value: Value) -> RustFunc {
 
     let body = body.join("\n");
     RustFunc {
-        r#unsafe: true,
+        unsafe_fn: true,
+        unsafe_body: true,
         name,
         params: String::from("heap: &mut Heap"),
         return_type: String::from("u32"),
@@ -356,7 +366,8 @@ fn lower_code(mut code: Code) -> RustFunc {
 
     let body = body.join("\n");
     RustFunc {
-        r#unsafe: true,
+        unsafe_fn: true,
+        unsafe_body: true,
         name,
         params: params.to_string(),
         return_type: String::from("CallResult"),
@@ -615,14 +626,14 @@ fn lower_bytecode(
                     _ => unreachable!(),
                 };
 
-                lines.push(format!("{indent_s}let (is_neg, lhs) = heap.inspect_int({})", to_rvalue(&Memory::SSA(args[0]), session)));
+                lines.push(format!("{indent_s}let (is_neg, lhs) = heap.inspect_int({});", to_rvalue(&Memory::SSA(args[0]), session)));
                 lines.push(format!("{indent_s}let rhs = {};", to_rvalue(&Memory::SSA(args[1]), session)));
                 lines.push(format!("{indent_s}let (is_neg, nums) = {func}(is_neg, lhs, rhs);"));
                 lines.push(format!("{indent_s}{} = heap.alloc_int(is_neg, &nums);", to_lvalue(dst, session)));
             },
             Intrinsic::Ilog2Int => {
-                lines.push(format!("{indent_s}let (_, nums) = heap.inspect_int({})", to_rvalue(&Memory::SSA(args[0]), session)));
-                lines.push(format!("{indent_s}{} = ilog2_ubi(&nums)", to_lvalue(dst, session)));
+                lines.push(format!("{indent_s}let (_, nums) = heap.inspect_int({});", to_rvalue(&Memory::SSA(args[0]), session)));
+                lines.push(format!("{indent_s}{} = ilog2_ubi(&nums);", to_lvalue(dst, session)));
             },
             Intrinsic::AddScalar => {
                 lines.push(format!("{indent_s}{} = {} + {};", to_lvalue(dst, session), to_rvalue(&Memory::SSA(args[0]), session), to_rvalue(&Memory::SSA(args[1]), session)));
@@ -655,58 +666,65 @@ fn lower_bytecode(
                 lines.push(format!("{indent_s}{} = {} | {};", to_lvalue(dst, session), to_rvalue(&Memory::SSA(args[0]), session), to_rvalue(&Memory::SSA(args[1]), session)));
             },
             Intrinsic::ScalarToInt => {
-                lines.push(format!("{indent_s}{} = heap.alloc_int_from_u32({});", to_lvalue(dst, session), to_rvalue(&Memory::SSA(args[0]), session)));
+                lines.push(format!("{indent_s}let int_ptr = {};", alloc(2).0));
+                lines.push(format!("{indent_s}*heap.data.get_unchecked_mut(int_ptr) = 1;"));
+                lines.push(format!("{indent_s}*heap.data.get_unchecked_mut(int_ptr + 1) = {};", to_rvalue(&Memory::SSA(args[0]), session)));
+                lines.push(format!("{indent_s}{} = int_ptr as u32;", to_lvalue(dst, session)));
             },
             Intrinsic::IntToScalar => {
                 lines.push(format!("{indent_s}let (_, nums) = heap.inspect_int({});", to_rvalue(&Memory::SSA(args[0]), session)));
-                lines.push(format!("{indent_s}{} = *nums.get_unchecked(0);", to_rvalue(dst, session)));
+                lines.push(format!("{indent_s}{} = *nums.get_unchecked(0);", to_lvalue(dst, session)));
             },
             Intrinsic::IndexList => {
-                lines.push(format!("{indent_s}let slice_ptr = {};", to_rvalue(&Memory::SSA(args[0]), session)));
-                lines.push(format!("{indent_s}let index = {};", to_rvalue(&Memory::SSA(args[1]), session)));
-                lines.push(format!("{indent_s}let buffer_ptr = *heap.data.get_unchecked(slice_ptr);"));
-                lines.push(format!("{indent_s}let start = *heap.data.get_unchecked(slice_ptr + 1);"));
-                lines.push(format!("{indent_s}{} = *heap.get_unchecked(buffer_ptr + start + index + 1);", to_lvalue(dst, session)));
+                lines.push(format!("{indent_s}let slice_ptr = {} as usize;", to_rvalue(&Memory::SSA(args[0]), session)));
+                lines.push(format!("{indent_s}let index = {} as usize;", to_rvalue(&Memory::SSA(args[1]), session)));
+                lines.push(format!("{indent_s}let buffer_ptr = *heap.data.get_unchecked(slice_ptr) as usize;"));
+                lines.push(format!("{indent_s}let start = *heap.data.get_unchecked(slice_ptr + 1) as usize;"));
+                lines.push(format!("{indent_s}{} = *heap.data.get_unchecked(buffer_ptr + start + index + 1);", to_lvalue(dst, session)));
             },
             Intrinsic::LenList => {
-                lines.push(format!("{indent_s}let slice_ptr = {};", to_rvalue(&Memory::SSA(args[0]), session)));
+                lines.push(format!("{indent_s}let slice_ptr = {} as usize;", to_rvalue(&Memory::SSA(args[0]), session)));
                 lines.push(format!("{indent_s}{} = *heap.data.get_unchecked(slice_ptr + 2);", to_lvalue(dst, session)));
             },
             Intrinsic::SliceList => {
-                lines.push(format!("{indent_s}let slice_ptr = {};", to_rvalue(&Memory::SSA(args[0]), session)));
+                lines.push(format!("{indent_s}let slice_ptr = {} as usize;", to_rvalue(&Memory::SSA(args[0]), session)));
                 lines.push(format!("{indent_s}let slice_start = {};", to_rvalue(&Memory::SSA(args[1]), session)));
                 lines.push(format!("{indent_s}let slice_end = {};", to_rvalue(&Memory::SSA(args[2]), session)));
                 lines.push(format!("{indent_s}let buffer_ptr = *heap.data.get_unchecked(slice_ptr);"));
                 lines.push(format!("{indent_s}let start = *heap.data.get_unchecked(slice_ptr + 1);"));
-                lines.push(format!("{indent_s}let new_slice_ptr = {};", alloc(3).0));
+                lines.push(format!("{indent_s}let new_slice_ptr: usize = {};", alloc(3).0));
                 lines.push(format!("{indent_s}*heap.data.get_unchecked_mut(new_slice_ptr) = buffer_ptr;"));
                 lines.push(format!("{indent_s}*heap.data.get_unchecked_mut(new_slice_ptr + 1) = start + slice_start;"));
                 lines.push(format!("{indent_s}*heap.data.get_unchecked_mut(new_slice_ptr + 2) = slice_end - slice_start;"));
-                lines.push(format!("{indent_s}{} = new_slice_ptr;", to_lvalue(dst, session)));
+                lines.push(format!("{indent_s}{} = new_slice_ptr as u32;", to_lvalue(dst, session)));
             },
             Intrinsic::SliceRightList => {
-                lines.push(format!("{indent_s}let slice_ptr = {};", to_rvalue(&Memory::SSA(args[0]), session)));
+                lines.push(format!("{indent_s}let slice_ptr = {} as usize;", to_rvalue(&Memory::SSA(args[0]), session)));
                 lines.push(format!("{indent_s}let slice_start = {};", to_rvalue(&Memory::SSA(args[1]), session)));
                 lines.push(format!("{indent_s}let buffer_ptr = *heap.data.get_unchecked(slice_ptr);"));
                 lines.push(format!("{indent_s}let start = *heap.data.get_unchecked(slice_ptr + 1);"));
                 lines.push(format!("{indent_s}let length = *heap.data.get_unchecked(slice_ptr + 2);"));
-                lines.push(format!("{indent_s}let new_slice_ptr = {};", alloc(3).0));
+                lines.push(format!("{indent_s}let new_slice_ptr: usize = {};", alloc(3).0));
                 lines.push(format!("{indent_s}*heap.data.get_unchecked_mut(new_slice_ptr) = buffer_ptr;"));
                 lines.push(format!("{indent_s}*heap.data.get_unchecked_mut(new_slice_ptr + 1) = start + slice_start;"));
                 lines.push(format!("{indent_s}*heap.data.get_unchecked_mut(new_slice_ptr + 2) = length - slice_start;"));
-                lines.push(format!("{indent_s}{} = new_slice_ptr;", to_lvalue(dst, session)));
+                lines.push(format!("{indent_s}{} = new_slice_ptr as u32;", to_lvalue(dst, session)));
             },
-            Intrinsic::AppendList => todo!(),
-            Intrinsic::PrependList => todo!(),
+            Intrinsic::AppendList => {
+                lines.push(format!("{indent_s}{} = todo!(\"{intrinsic:?}\");", to_lvalue(dst, session)));
+            },
+            Intrinsic::PrependList => {
+                lines.push(format!("{indent_s}{} = todo!(\"{intrinsic:?}\");", to_lvalue(dst, session)));
+            },
             Intrinsic::Exit => {
                 *early_return = true;
                 lines.push(format!("{indent_s}return CallResult::Exit({} as u8);", to_rvalue(&Memory::SSA(args[0]), session)));
             },
             Intrinsic::Print | Intrinsic::EPrint | Intrinsic::Debug => {
-                lines.push(format!("{indent_s}let chars_ptr = {};", to_rvalue(&Memory::SSA(args[0]), session)));
-                lines.push(format!("{indent_s}let buffer_ptr = *heap.data.get_unchecked(chars_ptr);"));
-                lines.push(format!("{indent_s}let start = *heap.data.get_unchecked(chars_ptr + 1);"));
-                lines.push(format!("{indent_s}let length = *heap.data.get_unchecked(chars_ptr + 2);"));
+                lines.push(format!("{indent_s}let chars_ptr = {} as usize;", to_rvalue(&Memory::SSA(args[0]), session)));
+                lines.push(format!("{indent_s}let buffer_ptr = *heap.data.get_unchecked(chars_ptr) as usize;"));
+                lines.push(format!("{indent_s}let start = *heap.data.get_unchecked(chars_ptr + 1) as usize;"));
+                lines.push(format!("{indent_s}let length = *heap.data.get_unchecked(chars_ptr + 2) as usize;"));
                 lines.push(format!("{indent_s}let chars = heap.data.get_unchecked((buffer_ptr + start)..(buffer_ptr + start + length));"));
                 lines.push(format!("{indent_s}let chars = chars.iter().map(|ch| char::from_u32_unchecked(*ch)).collect::<String>();"));
 
@@ -719,11 +737,16 @@ fn lower_bytecode(
                     },
                     _ => unreachable!(),
                 }
+
+                lines.push(format!("{indent_s}{} = 0;", to_lvalue(dst, session)));
             },
             Intrinsic::RandomInt => {
                 lines.push(format!("{indent_s}{} = todo!(\"Intrinsic::RandomInt\");", to_lvalue(dst, session)));
             },
-            Intrinsic::Sleep => todo!(),
+            Intrinsic::Sleep => {
+                lines.push(format!("{indent_s}std::thread::sleep(std::time::Duration::from_millis({} as u64));", to_rvalue(&Memory::SSA(args[0]), session)));
+                lines.push(format!("{indent_s}{} = 0;", to_lvalue(dst, session)));
+            },
             Intrinsic::Nop0 | Intrinsic::Nop1 => {
                 // Some bytecode might read the return value of this operation.
                 // So the rust compiler won't let me compile this code if the result is not assigned.

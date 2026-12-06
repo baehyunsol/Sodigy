@@ -134,13 +134,22 @@ pub fn cmp_ubi(lhs: &[u32], rhs: &[u32]) -> std::cmp::Ordering {
     }
 }
 
+const ONE: [u32; 1] = [1];
+
 pub fn neg_bi(rhs_neg: bool, rhs: &[u32]) -> (bool, Vec<u32>) {
     if rhs == [0] {
         (false, vec![0])
-    }
-
-    else {
+    } else {
         (!rhs_neg, rhs.to_vec())
+    }
+}
+
+// `!x = -x - 1`
+pub fn not_bi(rhs_neg: bool, rhs: &[u32]) -> (bool, Vec<u32>) {
+    if rhs_neg {
+        (false, sub_ubi(rhs, &ONE))
+    } else {
+        (true, add_ubi(rhs, &ONE))
     }
 }
 
@@ -184,7 +193,6 @@ pub fn sub_bi(
     rhs_neg: bool,
     rhs: &[u32],
 ) -> (bool, Vec<u32>) {
-    // println!("{:?} - {:?}", (lhs_neg, lhs), (rhs_neg, rhs));
     match (lhs_neg, rhs_neg) {
         (true, false) | (false, true) => (
             lhs_neg,
@@ -192,14 +200,14 @@ pub fn sub_bi(
         ),
         _ => {
             let (abs_diff, is_neg) = sub_ubi_worker(lhs, rhs);
-            (lhs_neg ^ is_neg, abs_diff)
+            let is_neg = if abs_diff == [0] { false } else { lhs_neg ^ is_neg };
+            (is_neg, abs_diff)
         },
     }
 }
 
 /// It assumes that lhs is greater than or equal to rhs.
 pub fn sub_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
-    // println!("{lhs:?} - {rhs:?}");
     sub_ubi_worker(lhs, rhs).0
 }
 
@@ -247,7 +255,7 @@ fn sub_ubi_worker(lhs: &[u32], rhs: &[u32]) -> (Vec<u32>, bool) {
         }
 
         remove_suffix_0(&mut result);
-        (add_ubi(&result, &[1]), true)
+        (add_ubi(&result, &ONE), true)
     } else {
         result.pop().unwrap();
         remove_suffix_0(&mut result);
@@ -261,7 +269,6 @@ pub fn mul_bi(
     rhs_neg: bool,
     rhs: &[u32],
 ) -> (bool, Vec<u32>) {
-    // println!("{:?} * {:?}", (lhs_neg, lhs), (rhs_neg, rhs));
     let m = mul_ubi(lhs, rhs);
 
     match &m[..] {
@@ -293,7 +300,6 @@ pub fn div_bi(
     rhs_neg: bool,
     rhs: &[u32],
 ) -> (bool, Vec<u32>) {
-    // println!("{:?} / {:?}", (lhs_neg, lhs), (rhs_neg, rhs));
     let d = div_ubi(lhs, rhs);
 
     match &d[..] {
@@ -303,7 +309,6 @@ pub fn div_bi(
 }
 
 pub fn div_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
-    // println!("{lhs:?} / {rhs:?}");
     match (lhs.len(), rhs.len()) {
         (l, r) if l < r => vec![0],
         (0..3, 0..3) => {
@@ -376,7 +381,7 @@ pub fn div_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
 
             // We subtract 1 at the end because `approx` has to be less
             // than or equal to `lhs / rhs`.
-            let approx = shl_ubi(&[1], lhs_ilog2 - rhs_ilog2 - 1);
+            let approx = shl_ubi(&ONE, lhs_ilog2 - rhs_ilog2 - 1);
 
             // lhs / rhs = approx + (lhs - rhs * approx) / rhs
             add_ubi(&approx, &div_ubi(&sub_ubi(lhs, &mul_ubi(rhs, &approx)), rhs))
@@ -426,7 +431,9 @@ pub fn rem_bi(
                 pow_rem = (pow_rem * big_rem) % d;
             }
 
-            (lhs_neg, vec![(accum % d) as u32])
+            let rem = (accum % d) as u32;
+            let is_neg = if rem == 0 { false } else { lhs_neg };
+            (is_neg, vec![rem])
         },
         _ => {
             let (qn, q) = div_bi(lhs_neg, lhs, rhs_neg, rhs);
@@ -468,10 +475,19 @@ pub fn rem_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
     }
 }
 
+pub fn shl_bi(
+    lhs_neg: bool,
+    lhs: &[u32],
+    rhs: u32,
+) -> (bool, Vec<u32>) {
+    (lhs_neg, shl_ubi(lhs, rhs))
+}
+
 pub fn shl_ubi(lhs: &[u32], rhs: u32) -> Vec<u32> {
-    match rhs {
-        0 => lhs.to_vec(),
-        1..32 => {
+    match (lhs, rhs) {
+        ([0], _) => vec![0],
+        (_, 0) => lhs.to_vec(),
+        (_, 1..32) => {
             let mut result = vec![0; lhs.len() + 1];
 
             for (i, lhs) in lhs.iter().enumerate() {
@@ -484,12 +500,12 @@ pub fn shl_ubi(lhs: &[u32], rhs: u32) -> Vec<u32> {
             remove_suffix_0(&mut result);
             result
         },
-        32 => {
+        (_, 32) => {
             let mut result = lhs.to_vec();
             result.insert(0, 0);
             result
         },
-        33..64 => {
+        (_, 33..64) => {
             let mut result = vec![0; lhs.len() + 2];
 
             for (i, lhs) in lhs.iter().enumerate() {
@@ -502,13 +518,25 @@ pub fn shl_ubi(lhs: &[u32], rhs: u32) -> Vec<u32> {
             remove_suffix_0(&mut result);
             result
         },
-        64 => {
+        (_, 64) => {
             let mut result = lhs.to_vec();
             result.insert(0, 0);
             result.insert(0, 0);
             result
         },
         _ => shl_ubi(&shl_ubi(lhs, 64), rhs - 64),
+    }
+}
+
+pub fn shr_bi(
+    lhs_neg: bool,
+    lhs: &[u32],
+    rhs: u32,
+) -> (bool, Vec<u32>) {
+    if lhs_neg {
+        (true, add_ubi(&shr_ubi(&sub_ubi(lhs, &ONE), rhs), &ONE))
+    } else {
+        (false, shr_ubi(lhs, rhs))
     }
 }
 
@@ -554,11 +582,50 @@ pub fn shr_ubi(lhs: &[u32], rhs: u32) -> Vec<u32> {
     }
 }
 
+// A helper function for other bitwise functions.
+fn and_not_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
+    let mut result: Vec<u32> = lhs.iter().enumerate().map(
+        |(i, l)| l & !rhs.get(i).unwrap_or(&0)
+    ).collect();
+    remove_suffix_0(&mut result);
+    result
+}
+
+pub fn and_bi(
+    lhs_neg: bool,
+    lhs: &[u32],
+    rhs_neg: bool,
+    rhs: &[u32],
+) -> (bool, Vec<u32>) {
+    match (lhs_neg, rhs_neg) {
+        (false, false) => (false, and_ubi(lhs, rhs)),
+        (false, true) => (false, and_not_ubi(lhs, &sub_ubi(rhs, &ONE))),
+        (true, false) => (false, and_not_ubi(rhs, &sub_ubi(lhs, &ONE))),
+        (true, true) => (true, add_ubi(&or_ubi(&sub_ubi(lhs, &ONE), &sub_ubi(rhs, &ONE)), &ONE)),
+    }
+}
+
 pub fn and_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
     let len = lhs.len().max(rhs.len());
-    (0..len).map(
+    let mut result: Vec<u32> = (0..len).map(
         |i| lhs.get(i).unwrap_or(&0) & rhs.get(i).unwrap_or(&0)
-    ).collect()
+    ).collect();
+    remove_suffix_0(&mut result);
+    result
+}
+
+pub fn or_bi(
+    lhs_neg: bool,
+    lhs: &[u32],
+    rhs_neg: bool,
+    rhs: &[u32],
+) -> (bool, Vec<u32>) {
+    match (lhs_neg, rhs_neg) {
+        (false, false) => (false, or_ubi(lhs, rhs)),
+        (false, true) => (true, add_ubi(&and_not_ubi(&sub_ubi(rhs, &ONE), lhs), &ONE)),
+        (true, false) => (true, add_ubi(&and_not_ubi(&sub_ubi(lhs, &ONE), rhs), &ONE)),
+        (true, true) => (true, add_ubi(&and_ubi(&sub_ubi(lhs, &ONE), &sub_ubi(rhs, &ONE)), &ONE)),
+    }
 }
 
 pub fn or_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
@@ -566,6 +633,36 @@ pub fn or_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
     (0..len).map(
         |i| lhs.get(i).unwrap_or(&0) | rhs.get(i).unwrap_or(&0)
     ).collect()
+}
+
+pub fn xor_bi(
+    lhs_neg: bool,
+    lhs: &[u32],
+    rhs_neg: bool,
+    rhs: &[u32],
+) -> (bool, Vec<u32>) {
+    match (lhs_neg, rhs_neg) {
+        (false, false) => (false, xor_ubi(lhs, rhs)),
+        (false, true) => (true, add_ubi(&xor_ubi(lhs, &sub_ubi(rhs, &ONE)), &ONE)),
+        (true, false) => (true, add_ubi(&xor_ubi(rhs, &sub_ubi(lhs, &ONE)), &ONE)),
+        (true, true) => (false, xor_ubi(&sub_ubi(lhs, &ONE), &sub_ubi(rhs, &ONE))),
+    }
+}
+
+pub fn xor_ubi(lhs: &[u32], rhs: &[u32]) -> Vec<u32> {
+    let len = lhs.len().max(rhs.len());
+    let mut result: Vec<u32> = (0..len).map(
+        |i| lhs.get(i).unwrap_or(&0) ^ rhs.get(i).unwrap_or(&0)
+    ).collect();
+    remove_suffix_0(&mut result);
+    result
+}
+
+pub fn ilog2_ubi(ns: &[u32]) -> u32 {
+    match ns.last() {
+        Some(n) => n.ilog2() + (ns.len() - 1) as u32 * 32,
+        None => unreachable!(),
+    }
 }
 
 pub fn remove_suffix_0(vec: &mut Vec<u32>) {
@@ -599,3 +696,4 @@ pub fn v64_to_v32(mut v64: Vec<u64>) -> Vec<u32> {
     #[cfg(test)] { assert!(v64.iter().all(|n| *n < (1 << 32))); }
     v64.into_iter().map(|n| n as u32).collect()
 }
+

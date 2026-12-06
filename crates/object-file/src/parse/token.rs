@@ -77,6 +77,7 @@ pub enum SectionName {
 pub enum Command {
     // intrinsics from here
     NegInt,
+    NotInt,
     AddInt,
     SubInt,
     MulInt,
@@ -87,6 +88,7 @@ pub enum Command {
     GtInt,
     BitAndInt,
     BitOrInt,
+    XorInt,
     ShrInt,
     ShlInt,
     Ilog2Int,
@@ -132,6 +134,7 @@ impl Command {
     pub fn from_ident(ident: &[u8]) -> Result<Command, Error> {
         match ident {
             b"NegInt" => Ok(Command::NegInt),
+            b"NotInt" => Ok(Command::NotInt),
             b"AddInt" => Ok(Command::AddInt),
             b"SubInt" => Ok(Command::SubInt),
             b"MulInt" => Ok(Command::MulInt),
@@ -142,6 +145,7 @@ impl Command {
             b"GtInt" => Ok(Command::GtInt),
             b"BitAndInt" => Ok(Command::BitAndInt),
             b"BitOrInt" => Ok(Command::BitOrInt),
+            b"XorInt" => Ok(Command::XorInt),
             b"ShrInt" => Ok(Command::ShrInt),
             b"ShlInt" => Ok(Command::ShlInt),
             b"Ilog2Int" => Ok(Command::Ilog2Int),
@@ -186,6 +190,7 @@ impl Command {
     pub fn try_into_intrinsic(&self) -> Option<Intrinsic> {
         match self {
             Command::NegInt => Some(Intrinsic::NegInt),
+            Command::NotInt => Some(Intrinsic::NotInt),
             Command::AddInt => Some(Intrinsic::AddInt),
             Command::SubInt => Some(Intrinsic::SubInt),
             Command::MulInt => Some(Intrinsic::MulInt),
@@ -196,6 +201,7 @@ impl Command {
             Command::GtInt => Some(Intrinsic::GtInt),
             Command::BitAndInt => Some(Intrinsic::BitAndInt),
             Command::BitOrInt => Some(Intrinsic::BitOrInt),
+            Command::XorInt => Some(Intrinsic::XorInt),
             Command::ShrInt => Some(Intrinsic::ShrInt),
             Command::ShlInt => Some(Intrinsic::ShlInt),
             Command::Ilog2Int => Some(Intrinsic::Ilog2Int),

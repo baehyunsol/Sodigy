@@ -5,7 +5,7 @@ pub enum CallResult {
     Exit(u8),
 }
 
-pub unsafe fn call(heap: &mut Heap, mut c: CallResult) -> CallResult {
+pub unsafe fn call(heap: &mut Heap, mut c: CallResult) -> CallResult { unsafe {
     loop {
         match c {
             CallResult::TailCallShort { f, x0, x1 } => { c = f(heap, x0, x1); },
@@ -18,4 +18,5 @@ pub unsafe fn call(heap: &mut Heap, mut c: CallResult) -> CallResult {
             },
         }
     }
-}
+}}
+
