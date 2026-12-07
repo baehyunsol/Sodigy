@@ -125,6 +125,8 @@ fn lower_main(entry: Entry) -> RustFunc {
         Entry::Asserts(asserts) => {
             body.push(String::from(r#"        let mut heap = Heap::new();
         let mut ever_failed = false;
+        let mut pass_count = 0;
+        let mut fail_count = 0;
         let samples: Vec<(&'static str, unsafe fn(&mut Heap, u32, u32) -> CallResult)> = vec!["#));
 
             for assert in asserts.iter() {
@@ -144,8 +146,12 @@ fn lower_main(entry: Entry) -> RustFunc {
                 },
             };
 
+            if fail { fail_count += 1; } else { pass_count += 1; }
+
             println!("assertion `{name}`: {}", if fail { "fail" } else { "pass" });
         }
+
+        println!("Ran {} assertions, {pass_count} passed and {fail_count} failed.", pass_count + fail_count);
 
         if ever_failed {
             std::process::ExitCode::from(22)

@@ -113,7 +113,7 @@ impl Build {
             Emit::Rust => {
                 subprocess::run(
                     "rustc",
-                    &[&output, "-o=rustc-built-exe"],
+                    &[&output, "-o", "rustc-built-exe"],
                     project_dir,
                     30.0,
                     false,
