@@ -1,0 +1,13 @@
+[package]
+name = "playground"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+flate2 = "*"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.157"
+sodigy-fs-api = { path = "../crates/fs-api/" }
+sodigy-subprocess = { path = "../crates/subprocess/" }
+sodigy-utils = { path = "../crates/utils/" }
+

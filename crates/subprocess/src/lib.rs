@@ -8,6 +8,9 @@ pub struct Output {
     pub status: ExitStatus,
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
+
+    // This might be inaccurate if the process finishes quickly.
+    pub elapsed_ms: u64,
 }
 
 impl Output {
@@ -80,6 +83,7 @@ pub fn run(
         }
     };
 
+    let elapsed_ms = Instant::now().duration_since(started_at).as_millis() as u64;
     let stdout = stdout_thread.join().unwrap_or_default();
     let stderr = stderr_thread.join().unwrap_or_default();
 
@@ -100,6 +104,7 @@ pub fn run(
         status,
         stdout,
         stderr,
+        elapsed_ms,
     })
 }
 
