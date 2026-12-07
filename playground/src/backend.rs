@@ -44,6 +44,7 @@ impl Backend {
         }
 
         create_dir_all(&session_dir)?;
+        create_dir_all(&project_dir)?;
         subprocess::run(
             &sodigy_bin,
             &["new", "tmp"],

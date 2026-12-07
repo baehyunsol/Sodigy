@@ -4,9 +4,11 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-flate2 = "*"
+flate2 = "1.1.11"
+iced = { version = "0.14.0", features = ["tokio"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
+sodigy-cli = { path = "../crates/cli/" }
 sodigy-fs-api = { path = "../crates/fs-api/" }
 sodigy-subprocess = { path = "../crates/subprocess/" }
 sodigy-utils = { path = "../crates/utils/" }

@@ -1,5 +1,6 @@
 mod backend;
 mod error;
+pub mod frontend;
 mod session;
 
 pub use backend::Backend;
