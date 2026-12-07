@@ -3,16 +3,19 @@ use serde::{Deserialize, Serialize};
 use sodigy_fs_api::{
     WriteMode,
     create_dir,
+    create_dir_all,
     exists,
     join,
     join3,
     join4,
+    parent,
     remove_dir_all,
     write_string,
 };
 use sodigy_subprocess::{self as subprocess, Output};
 use std::time::Instant;
 
+mod incremental;
 mod sleep;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -43,9 +46,12 @@ pub fn run_cases(
 
     create_dir(&tmp_dirs).unwrap();
 
-    for (info, run) in [
-        (sleep::info(), sleep::run),
-    ] {
+    let samples: Vec<(ScenarioInfo, Box<fn(&str, &str, bool) -> Result<(), String>>)> = vec![
+        (sleep::info(), Box::new(sleep::run)),
+        (incremental::info(), Box::new(incremental::run)),
+    ];
+
+    for (info, run) in samples.into_iter() {
         if !check_filter(&filter, &info.name) {
             continue;
         }
@@ -122,8 +128,21 @@ impl Runner {
     }
 
     pub fn write_string(&self, path: &str, content: &str) -> Result<(), String> {
+        let write_at = join(&self.cwd, path).map_err(
+            |e| format!("error while `runner.write_string({path:?}, \"...\")`: {e:?}")
+        )?;
+        let parent = parent(&write_at).map_err(
+            |e| format!("error while `runner.write_string({path:?}, \"...\")`: {e:?}")
+        )?;
+
+        if !exists(&parent) {
+            create_dir_all(&parent).map_err(
+                |e| format!("error while `runner.write_string({path:?}, \"...\")`: {e:?}")
+            )?;
+        }
+
         write_string(
-            &join(&self.cwd, path).unwrap(),
+            &write_at,
             content,
             WriteMode::CreateOrTruncate,
         ).map_err(
