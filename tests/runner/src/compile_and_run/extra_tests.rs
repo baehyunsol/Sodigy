@@ -245,40 +245,41 @@ impl CnrContext {
             }
         }
 
-        let mut run_output: Option<Output> = None;
-        let mut test_output: Option<Output> = None;
+        let mut run_result: Option<(String, Output)> = None;
+        let mut test_result: Option<(String, Output)> = None;
 
         // loop 3. Run the built outputs. Outputs with the same profiles
         //         must have the same behavior (stdout, stderr, exit-code).
         for (i, build) in Build::all().into_iter().enumerate() {
+            let command = build.command(self.std_assertions);
             let output = match build.run(&self.sodigy_path, &self.project_dir) {
                 Ok(o) => o,
                 Err(e) => {
-                    result.error = Some(format!("error at extra_tests\nloop: 3\niter: {i}\ncommand: {}\nerror: {e:?}", build.command(self.std_assertions)));
+                    result.error = Some(format!("error at extra_tests\nloop: 3\niter: {i}\ncommand: {command}\nerror: {e:?}"));
                     return;
                 },
             };
 
-            match (build.test_mode, &run_output, &test_output) {
-                (true, _, None) => { test_output = Some(output); },
-                (true, _, Some(o)) => {
-                    if o != &output {
-                        result.error = Some(format!("error at extra_tests\nloop: 3\niter: {i}\ncommand: {}\ndiff: (TODO)", build.command(self.std_assertions)));
+            match (build.test_mode, &run_result, &test_result) {
+                (true, _, None) => { test_result = Some((command, output)); },
+                (true, _, Some((prev_command, prev_output))) => {
+                    if prev_output != &output {
+                        result.error = Some(format!("error at extra_tests\nloop: 3\niter: {i}\nprev command: {prev_command}\ncommand: {command}\ndiff: {}", diff_outputs(prev_output, &output)));
                         return;
                     }
                 },
-                (false, None, _) => { run_output = Some(output); },
-                (false, Some(o), _) => {
-                    if o != &output {
-                        result.error = Some(format!("error at extra_tests\nloop: 3\niter: {i}\ncommand: {}\ndiff: (TODO)", build.command(self.std_assertions)));
+                (false, None, _) => { run_result = Some((command, output)); },
+                (false, Some((prev_command, prev_output)), _) => {
+                    if prev_output != &output {
+                        result.error = Some(format!("error at extra_tests\nloop: 3\niter: {i}\nprev command: {prev_command}\ncommand: {command}\ndiff: {}", diff_outputs(prev_output, &output)));
                         return;
                     }
                 },
             }
         }
 
-        let run_output = run_output.unwrap();
-        let test_output = test_output.unwrap();
+        let (_, run_output) = run_result.unwrap();
+        let (_, test_output) = test_result.unwrap();
 
         // loop 4. Run the project with `sodigy run` or `sodigy test`.
         //         Their output (stdout, stderr, exit-code) must be the
@@ -301,10 +302,10 @@ impl CnrContext {
             };
 
             if run.test_mode && test_output != output {
-                result.error = Some(format!("error at extra_tests\nloop: 4\niter: {i}\ncommand: {}\ndiff: (TODO)", run.command()));
+                result.error = Some(format!("error at extra_tests\nloop: 4\niter: {i}\ncommand: {}\ndiff: {}", run.command(), diff_outputs(&test_output, &output)));
                 return;
             } else if !run.test_mode && run_output != output {
-                result.error = Some(format!("error at extra_tests\nloop: 4\niter: {i}\ncommand: {}\ndiff: (TODO)", run.command()));
+                result.error = Some(format!("error at extra_tests\nloop: 4\niter: {i}\ncommand: {}\ndiff: {}", run.command(), diff_outputs(&test_output, &output)));
                 return;
             }
         }
@@ -348,5 +349,35 @@ fn clean(sodigy_path: &str, project_dir: &str) -> Result<(), SubprocessError> {
         false,
         true,
     ).map(|_| ())
+}
+
+fn diff_outputs(o1: &Output, o2: &Output) -> String {
+    format!(r#"--- status code ---
+{}
+--- stdout ---
+{}
+--- stderr ---
+{}
+"#,
+        if o1.status != o2.status {
+            format!("{} -> {}", o1.status.code().unwrap_or(-1), o2.status.code().unwrap_or(-1))
+        } else {
+            format!("{} (same)", o1.status.code().unwrap_or(-1))
+        },
+        if o1.stdout != o2.stdout {
+            let o1s = String::from_utf8_lossy(&o1.stdout);
+            let o2s = String::from_utf8_lossy(&o2.stdout);
+            diff_strings(&o1s, &o2s)
+        } else {
+            String::from("(same)")
+        },
+        if o1.stderr != o2.stderr {
+            let o1s = String::from_utf8_lossy(&o1.stderr);
+            let o2s = String::from_utf8_lossy(&o2.stderr);
+            diff_strings(&o1s, &o2s)
+        } else {
+            String::from("(same)")
+        },
+    )
 }
 
