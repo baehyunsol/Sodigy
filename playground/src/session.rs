@@ -1,6 +1,10 @@
+use crate::Error;
+use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
+use sodigy_fs_api::{join3, read_bytes};
 use sodigy_utils::hash;
 use std::fmt;
+use std::io::Read;
 use std::str::FromStr;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -11,6 +15,19 @@ impl SessionId {
         let buffer = format!("{code:?}\n{optimize:?}");
         let h = (hash(buffer.as_bytes()) & 0xffff_ffff_ffff_ffff) as u64;
         SessionId(h)
+    }
+
+    pub fn load(&self, session_dir: &str) -> Result<Session, Error> {
+        let session_at = join3(
+            session_dir,
+            &format!("{:02x}", self.0 >> 56),
+            &format!("{:016x}.json.gz", self.0),
+        )?;
+        let session_bytes = read_bytes(&session_at)?;
+        let mut decompressed = vec![];
+        let mut gz = GzDecoder::new(&session_bytes[..]);
+        gz.read_to_end(&mut decompressed)?;
+        Ok(serde_json::from_slice(&decompressed)?)
     }
 }
 
@@ -41,18 +58,17 @@ impl fmt::Display for SessionId {
 pub struct Session {
     // hash of inputs (currently `code` and `optimize`)
     pub id: SessionId,
-
-    code: String,
-    optimize: bool,
-
-    // miscellaneous errors (e.g. timeout)
+    pub code: String,
+    pub optimize: bool,
     pub error: Option<String>,
-
     pub compile_pass: Option<bool>,
     pub compile_result: Option<Output>,
+    pub compile_timeout: Option<bool>,
     pub run_result: Option<Output>,
+    pub run_timeout: Option<bool>,
     pub bytecode: Option<Vec<ItemDump>>,
     pub rust: Option<Vec<ItemDump>>,
+    pub complete: bool,
 }
 
 impl Session {
@@ -64,9 +80,12 @@ impl Session {
             error: None,
             compile_pass: None,
             compile_result: None,
+            compile_timeout: None,
             run_result: None,
+            run_timeout: None,
             bytecode: None,
             rust: None,
+            complete: false,
         }
     }
 }

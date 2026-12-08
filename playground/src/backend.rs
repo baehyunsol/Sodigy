@@ -13,7 +13,7 @@ use sodigy_fs_api::{
     remove_dir_all,
     write_bytes,
 };
-use sodigy_subprocess as subprocess;
+use sodigy_subprocess::{self as subprocess, SubprocessError};
 use std::collections::HashSet;
 use std::io::Read;
 use std::str::FromStr;
@@ -99,6 +99,7 @@ impl Backend {
 
                 if let Err(e) = self.run_session(&mut session) {
                     session.error = Some(format!("{e:?}"));
+                    session.complete = true;
                 }
 
                 let json = serde_json::to_vec(&session)?;
@@ -131,12 +132,16 @@ impl Backend {
                 session.compile_pass = Some(true);
                 result
             },
+            Err(SubprocessError::Timeout) => {
+                session.compile_timeout = Some(true);
+                return Err(SubprocessError::Timeout.into());
+            },
             Err(e) => {
                 session.compile_pass = Some(false);
-                Err(e)?;
-                unreachable!()
+                return Err(e.into());
             },
         };
+        session.compile_timeout = Some(false);
         session.compile_result = Some(compile_result.into());
 
         subprocess::run(
@@ -151,14 +156,22 @@ impl Backend {
         let bytecode_json = serde_json::from_slice(&bytecode_json)?;
         session.bytecode = Some(bytecode_json);
 
-        let run_result = subprocess::run(
+        let run_result = match subprocess::run(
             &self.sodigy_bin,
             &["interpret", "bytecode-exe"],
             &project_dir,
             self.timeout,
             false,
             true,
-        )?;
+        ) {
+            Ok(result) => result,
+            Err(SubprocessError::Timeout) => {
+                session.run_timeout = Some(true);
+                return Err(SubprocessError::Timeout.into());
+            },
+            Err(e) => return Err(e.into()),
+        };
+        session.run_timeout = Some(false);
         session.run_result = Some(run_result.into());
 
         subprocess::run(
@@ -172,6 +185,7 @@ impl Backend {
         let rust_json = read_bytes(&join(&project_dir, "rust-json")?)?;
         let rust_json = serde_json::from_slice(&rust_json)?;
         session.rust = Some(rust_json);
+        session.complete = true;
         Ok(())
     }
 }

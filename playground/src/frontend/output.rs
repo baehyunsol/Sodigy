@@ -1,6 +1,8 @@
+use super::white;
 use crate::{Error, Session, SessionId};
-use iced::{Element, Task};
-use iced::widget::Column;
+use iced::{Element, Size, Task};
+use iced::keyboard::{Key, Modifiers};
+use iced::widget::{Column, Row, text};
 
 pub struct Context {
     session_dir: String,
@@ -12,26 +14,31 @@ pub struct Context {
 
     curr_tab: Tab,
     tick_count: usize,
+    pub window_size: Size,
+    zoom: f32,
 }
 
 pub enum Message {
     Tick,
+    KeyPressed { key: Key, modifiers: Modifiers },
 }
 
-pub enum Tab {
+enum Tab {
     Compile,
     Run,
     Bytecode,
     Rust,
 }
 
-pub fn boot(session_dir: &str) -> Context {
+pub fn boot(session_dir: &str, window_size: Size) -> Context {
     Context {
         session_dir: session_dir.to_string(),
         session_id: None,
         session: None,
         curr_tab: Tab::Compile,
         tick_count: 0,
+        window_size,
+        zoom: 1.0,
     }
 }
 
@@ -49,12 +56,15 @@ fn try_update(context: &mut Context, message: Message) -> Result<Task<Message>, 
 
             // The session view is updated every 0.8 seconds.
             if context.tick_count % 8 == 0 && let Some(session_id) = context.session_id {
-                if let Some(session) = &context.session && session.compile_result.is_some() {
+                if let Some(session) = &context.session && session.complete {
                     // It's already complete!
                 } else {
                     context.session = Some(session_id.load(&context.session_dir)?);
                 }
             }
+        },
+        Message::KeyPressed { key, modifiers } => match (key.as_ref(), modifiers.control(), modifiers.alt(), modifiers.shift()) {
+            _ => todo!(),
         },
     }
 
@@ -62,16 +72,41 @@ fn try_update(context: &mut Context, message: Message) -> Result<Task<Message>, 
 }
 
 pub fn view<'a>(context: &Context) -> Element<'a, Message> {
-    let tab = match &context.curr_tab {
-        Tab::Compile => render_compile_tab(context),
-        Tab::Run => render_run_tab(context),
-        Tab::Bytecode => render_bytecode_tab(context),
-        Tab::Rust => render_rust_tab(context),
+    let tab = match (&context.curr_tab, &context.session) {
+        (_, Some(Session { error: Some(error), .. })) => todo!(),
+        (Tab::Compile, _) => render_compile_tab(context),
+        (Tab::Run, _) => render_run_tab(context),
+        (Tab::Bytecode, _) => render_bytecode_tab(context),
+        (Tab::Rust, _) => render_rust_tab(context),
     };
 
     Column::from_vec(vec![
         render_tabs(context),
         tab,
     ]).into()
+}
+
+fn render_tabs<'a>(context: &Context) -> Element<'a, Message> {
+    Row::from_vec(vec![]).into()  // TODO
+}
+
+fn render_compile_tab<'a>(context: &Context) -> Element<'a, Message> {
+    match &context.session {
+        Some(Session { compile_timeout: Some(true), .. }) => todo!(),
+        Some(Session { compile_pass: Some(pass), compile_result: Some(result), .. }) => todo!(),
+        _ => text!("waiting...").size(context.zoom * 14.0).color(white()).into(),
+    }
+}
+
+fn render_run_tab<'a>(context: &Context) -> Element<'a, Message> {
+    todo!()
+}
+
+fn render_bytecode_tab<'a>(context: &Context) -> Element<'a, Message> {
+    todo!()
+}
+
+fn render_rust_tab<'a>(context: &Context) -> Element<'a, Message> {
+    todo!()
 }
 
