@@ -1,7 +1,16 @@
 use crate::Error;
-use flate2::read::GzDecoder;
+use flate2::Compression;
+use flate2::read::{GzDecoder, GzEncoder};
 use serde::{Deserialize, Serialize};
-use sodigy_fs_api::{join3, read_bytes};
+use sodigy_fs_api::{
+    WriteMode,
+    create_dir,
+    exists,
+    join3,
+    parent,
+    read_bytes,
+    write_bytes,
+};
 use sodigy_utils::hash;
 use std::fmt;
 use std::io::Read;
@@ -17,12 +26,16 @@ impl SessionId {
         SessionId(h)
     }
 
-    pub fn load(&self, session_dir: &str) -> Result<Session, Error> {
-        let session_at = join3(
+    pub fn path(&self, session_dir: &str) -> Result<String, Error> {
+        Ok(join3(
             session_dir,
             &format!("{:02x}", self.0 >> 56),
-            &format!("{:016x}.json.gz", self.0),
-        )?;
+            &format!("{:016x}.sps", self.0),
+        )?)
+    }
+
+    pub fn load(&self, session_dir: &str) -> Result<Session, Error> {
+        let session_at = self.path(session_dir)?;
         let session_bytes = read_bytes(&session_at)?;
         let mut decompressed = vec![];
         let mut gz = GzDecoder::new(&session_bytes[..]);
@@ -87,6 +100,21 @@ impl Session {
             rust: None,
             complete: false,
         }
+    }
+
+    pub fn store(&self, session_dir: &str) -> Result<(), Error> {
+        let session_at = self.id.path(session_dir)?;
+
+        if !exists(&parent(&session_at)?) {
+            create_dir(&parent(&session_at)?)?;
+        }
+
+        let json = serde_json::to_vec(&self)?;
+        let mut compressed = vec![];
+        let mut gz = GzEncoder::new(&json[..], Compression::best());
+        gz.read_to_end(&mut compressed)?;
+        write_bytes(&session_at, &compressed, WriteMode::Atomic)?;
+        Ok(())
     }
 }
 

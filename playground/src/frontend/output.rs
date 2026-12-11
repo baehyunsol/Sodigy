@@ -1,4 +1,4 @@
-use super::white;
+use super::{red, white};
 use crate::{Error, Session, SessionId};
 use iced::{Element, Size, Task};
 use iced::keyboard::{Key, Modifiers};
@@ -9,13 +9,19 @@ pub struct Context {
 
     // If the id and session are different, it'll update the session.
     // The id is updated by the parent.
-    session_id: Option<SessionId>,
+    pub session_id: Option<SessionId>,
     session: Option<Session>,
 
     curr_tab: Tab,
     tick_count: usize,
     pub window_size: Size,
-    zoom: f32,
+    pub zoom: f32,
+}
+
+impl Context {
+    pub fn has_popup(&self) -> bool {
+        false
+    }
 }
 
 pub enum Message {
@@ -64,7 +70,12 @@ fn try_update(context: &mut Context, message: Message) -> Result<Task<Message>, 
             }
         },
         Message::KeyPressed { key, modifiers } => match (key.as_ref(), modifiers.control(), modifiers.alt(), modifiers.shift()) {
-            _ => todo!(),
+            (Key::Character("3"), false, true, true) => {
+                if !context.has_popup() {
+                    context.curr_tab = Tab::Compile;
+                }
+            },
+            _ => {},
         },
     }
 
@@ -73,7 +84,7 @@ fn try_update(context: &mut Context, message: Message) -> Result<Task<Message>, 
 
 pub fn view<'a>(context: &Context) -> Element<'a, Message> {
     let tab = match (&context.curr_tab, &context.session) {
-        (_, Some(Session { error: Some(error), .. })) => todo!(),
+        (_, Some(Session { error: Some(error), .. })) => text!("<error>: {error}").size(14.0 * context.zoom).color(red()).into(),
         (Tab::Compile, _) => render_compile_tab(context),
         (Tab::Run, _) => render_run_tab(context),
         (Tab::Bytecode, _) => render_bytecode_tab(context),

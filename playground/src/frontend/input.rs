@@ -1,8 +1,9 @@
-use super::text_editor_style;
-use crate::Error;
-use iced::{Element, Size, Task};
+use super::{brown, button, checkbox_style, gray, set_bg, text_editor_style, yellow};
+use crate::{Error, Session, SessionId};
+use iced::{Element, Length, Size, Task};
+use iced::alignment::Vertical;
 use iced::keyboard::{Key, Modifiers, key::Named as NamedKey};
-use iced::widget::{Column, Row};
+use iced::widget::{Checkbox, Column, Container, Row};
 use iced::widget::text_editor::{
     Action as TextEditorAction,
     Binding,
@@ -13,17 +14,26 @@ use iced::widget::text_editor::{
 
 pub struct Context {
     length_limit: usize,
+    session_dir: String,
     curr_tab: Tab,
     code_editor_content: TextEditorContent,
+    optimize_flag: bool,
+    pub has_popup: bool,  // parent will update this
     pub window_size: Size,
-    zoom: f32,
+    pub zoom: f32,
 }
 
+#[derive(Clone)]
 pub enum Message {
     Tick,
     KeyPressed { key: Key, modifiers: Modifiers },
     EditCode(TextEditorAction),
+    ToggleOptimize(bool),
+    OpenPopup { curr: Popup, prev: Option<Popup> },
     UpdateSession,
+    UpdatedSession(SessionId),
+    Notify(String),
+    Error(String),
 }
 
 enum Tab {
@@ -31,11 +41,23 @@ enum Tab {
     View,
 }
 
-pub fn boot(length_limit: usize, window_size: Size) -> Context {
+#[derive(Clone)]
+enum Popup {
+    Config,
+}
+
+pub fn boot(
+    length_limit: usize,
+    session_dir: &str,
+    window_size: Size,
+) -> Context {
     Context {
         length_limit,
+        session_dir: session_dir.to_string(),
         curr_tab: Tab::Input,
         code_editor_content: TextEditorContent::new(),
+        optimize_flag: false,
+        has_popup: false,
         window_size,
         zoom: 1.0,
     }
@@ -44,16 +66,40 @@ pub fn boot(length_limit: usize, window_size: Size) -> Context {
 pub fn update(context: &mut Context, message: Message) -> Task<Message> {
     match try_update(context, message) {
         Ok(task) => task,
-        Err(e) => todo!(),
+        Err(e) => Task::done(Message::Error(format!("{e:?}"))),
     }
 }
 
 fn try_update(context: &mut Context, message: Message) -> Result<Task<Message>, Error> {
     match message {
-        Message::Tick => {},
+        Message::Tick => Ok(Task::none()),
         Message::KeyPressed { key, modifiers } => match (key.as_ref(), modifiers.control(), modifiers.alt(), modifiers.shift()) {
-            _ => todo!(),
+            (Key::Named(NamedKey::Enter), true, false, false) => todo!(),
+            _ => Ok(Task::none()),
         },
+        Message::EditCode(action) => {
+            context.code_editor_content.perform(action);
+            Ok(Task::none())
+        },
+        Message::ToggleOptimize(flag) => {
+            context.optimize_flag = flag;
+            Ok(Task::none())
+        },
+        Message::OpenPopup { curr, prev } => todo!(),
+        Message::UpdateSession => {
+            let code = context.code_editor_content.text();
+
+            if code.len() > context.length_limit {
+                return Ok(Task::done(Message::Notify(String::from("The code is too long to run!"))));
+            }
+
+            let session = Session::new(code, context.optimize_flag);
+            session.store(&context.session_dir)?;
+            Ok(Task::done(Message::UpdatedSession(session.id)))
+        },
+        Message::UpdatedSession(_) => unreachable!(),
+        Message::Notify(_) => unreachable!(),
+        Message::Error(_) => unreachable!(),
     }
 }
 
@@ -65,17 +111,53 @@ pub fn view<'a>(context: &'a Context) -> Element<'a, Message> {
 
     Column::from_vec(vec![
         render_tabs(context),
+        render_buttons(context),
         tab,
-    ]).into()
+    ])
+        .padding(8.0 * context.zoom)
+        .spacing(8.0 * context.zoom)
+        .into()
 }
 
 fn render_tabs<'a>(context: &Context) -> Element<'a, Message> {
     Row::from_vec(vec![]).into()  // TODO
 }
 
+fn render_buttons<'a>(context: &'a Context) -> Element<'a, Message> {
+    let buttons = vec![
+        button("Config", Message::OpenPopup { curr: Popup::Config, prev: None }, brown(), context.zoom),
+        button("Run", Message::UpdateSession, yellow(), context.zoom),
+    ];
+
+    let mut buttons: Vec<Element<Message>> = if context.has_popup {
+        buttons.into_iter().map(|button| button.on_press_maybe(None).into()).collect()
+    } else {
+        buttons.into_iter().map(|button| button.into()).collect()
+    };
+    buttons.push(
+        Checkbox::new(context.optimize_flag)
+            .label("optimize")
+            .on_toggle(Message::ToggleOptimize)
+            .size(14.0 * context.zoom)
+            .text_size(14.0 * context.zoom)
+            .style(checkbox_style)
+            .into()
+    );
+
+    Container::new(
+        Row::from_vec(buttons)
+            .padding(8.0 * context.zoom)
+            .spacing(8.0 * context.zoom)
+            .width(context.window_size.width)
+            .align_y(Vertical::Center)
+    )
+        .style(|_| set_bg(gray(0.3)))
+        .into()
+}
+
 fn render_input_tab<'a>(context: &'a Context) -> Element<'a, Message> {
     TextEditor::new(&context.code_editor_content)
-        .size(context.zoom * 14.0)
+        .size(14.0 * context.zoom)
         .on_action(Message::EditCode)
         .key_binding(|key_press| {
             let KeyPress { key, modifiers, .. } = &key_press;
@@ -85,6 +167,7 @@ fn render_input_tab<'a>(context: &'a Context) -> Element<'a, Message> {
                 _ => Binding::from_key_press(key_press),
             }
         })
+        .height(400.0 * context.zoom)
         .style(move |_, status| text_editor_style(status, context.zoom))
         .into()
 }
