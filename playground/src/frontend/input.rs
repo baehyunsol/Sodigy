@@ -1,6 +1,17 @@
-use super::{brown, button, checkbox_style, gray, set_bg, text_editor_style, yellow};
+use super::{
+    SPTab,
+    TabMessage,
+    brown,
+    button,
+    checkbox_style,
+    gray,
+    render_tabs,
+    set_bg,
+    text_editor_style,
+    yellow,
+};
 use crate::{Error, Session, SessionId};
-use iced::{Element, Length, Size, Task};
+use iced::{Element, Size, Task};
 use iced::alignment::Vertical;
 use iced::keyboard::{Key, Modifiers, key::Named as NamedKey};
 use iced::widget::{Checkbox, Column, Container, Row};
@@ -18,9 +29,11 @@ pub struct Context {
     curr_tab: Tab,
     code_editor_content: TextEditorContent,
     optimize_flag: bool,
+    curr_session: Option<SessionId>,
     pub has_popup: bool,  // parent will update this
     pub window_size: Size,
     pub zoom: f32,
+    pub tick_count: usize,
 }
 
 #[derive(Clone)]
@@ -30,19 +43,42 @@ pub enum Message {
     EditCode(TextEditorAction),
     ToggleOptimize(bool),
     OpenPopup { curr: Popup, prev: Option<Popup> },
-    UpdateSession,
+    OpenTab(Tab),
+    UpdateSession { force: bool },
     UpdatedSession(SessionId),
     Notify(String),
     Error(String),
 }
 
-enum Tab {
+impl TabMessage for Message {
+    type Tab = Tab;
+
+    fn open_tab(tab: Tab) -> Message {
+        Message::OpenTab(tab)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Tab {
     Input,
-    View,
+    Items,
+}
+
+impl SPTab for Tab {
+    fn all_tabs() -> &'static [Tab] {
+        &[Tab::Input, Tab::Items]
+    }
+
+    fn name(&self) -> &'static str {
+        match self {
+            Tab::Input => "input",
+            Tab::Items => "items",
+        }
+    }
 }
 
 #[derive(Clone)]
-enum Popup {
+pub enum Popup {
     Config,
 }
 
@@ -57,9 +93,11 @@ pub fn boot(
         curr_tab: Tab::Input,
         code_editor_content: TextEditorContent::new(),
         optimize_flag: false,
+        curr_session: None,
         has_popup: false,
         window_size,
         zoom: 1.0,
+        tick_count: 0,
     }
 }
 
@@ -72,7 +110,15 @@ pub fn update(context: &mut Context, message: Message) -> Task<Message> {
 
 fn try_update(context: &mut Context, message: Message) -> Result<Task<Message>, Error> {
     match message {
-        Message::Tick => Ok(Task::none()),
+        Message::Tick => {
+            context.tick_count += 1;
+
+            if context.tick_count % 16 == 0 {
+                Ok(Task::done(Message::UpdateSession { force: false }))
+            } else {
+                Ok(Task::none())
+            }
+        },
         Message::KeyPressed { key, modifiers } => match (key.as_ref(), modifiers.control(), modifiers.alt(), modifiers.shift()) {
             (Key::Named(NamedKey::Enter), true, false, false) => todo!(),
             _ => Ok(Task::none()),
@@ -86,15 +132,29 @@ fn try_update(context: &mut Context, message: Message) -> Result<Task<Message>, 
             Ok(Task::none())
         },
         Message::OpenPopup { curr, prev } => todo!(),
-        Message::UpdateSession => {
+        Message::OpenTab(tab) => {
+            context.curr_tab = tab;
+            Ok(Task::none())
+        },
+        Message::UpdateSession { force } => {
             let code = context.code_editor_content.text();
 
             if code.len() > context.length_limit {
                 return Ok(Task::done(Message::Notify(String::from("The code is too long to run!"))));
             }
 
+            if code.is_empty() && !force {
+                return Ok(Task::none());
+            }
+
             let session = Session::new(code, context.optimize_flag);
+
+            if let Some(curr_session) = context.curr_session && curr_session == session.id {
+                return Ok(Task::none());
+            }
+
             session.store(&context.session_dir)?;
+            context.curr_session = Some(session.id);
             Ok(Task::done(Message::UpdatedSession(session.id)))
         },
         Message::UpdatedSession(_) => unreachable!(),
@@ -106,11 +166,11 @@ fn try_update(context: &mut Context, message: Message) -> Result<Task<Message>, 
 pub fn view<'a>(context: &'a Context) -> Element<'a, Message> {
     let tab = match &context.curr_tab {
         Tab::Input => render_input_tab(context),
-        Tab::View => render_view_tab(context),
+        Tab::Items => render_items_tab(context),
     };
 
     Column::from_vec(vec![
-        render_tabs(context),
+        render_tabs(context.curr_tab, context.has_popup, context.zoom, context.window_size),
         render_buttons(context),
         tab,
     ])
@@ -119,14 +179,10 @@ pub fn view<'a>(context: &'a Context) -> Element<'a, Message> {
         .into()
 }
 
-fn render_tabs<'a>(context: &Context) -> Element<'a, Message> {
-    Row::from_vec(vec![]).into()  // TODO
-}
-
 fn render_buttons<'a>(context: &'a Context) -> Element<'a, Message> {
     let buttons = vec![
         button("Config", Message::OpenPopup { curr: Popup::Config, prev: None }, brown(), context.zoom),
-        button("Run", Message::UpdateSession, yellow(), context.zoom),
+        button("Run", Message::UpdateSession { force: true }, yellow(), context.zoom),
     ];
 
     let mut buttons: Vec<Element<Message>> = if context.has_popup {
@@ -163,7 +219,7 @@ fn render_input_tab<'a>(context: &'a Context) -> Element<'a, Message> {
             let KeyPress { key, modifiers, .. } = &key_press;
 
             match (key.as_ref(), modifiers.control()) {
-                (Key::Named(NamedKey::Enter), true) => Some(Binding::Sequence(vec![Binding::Unfocus, Binding::Custom(Message::UpdateSession)])),
+                (Key::Named(NamedKey::Enter), true) => Some(Binding::Sequence(vec![Binding::Unfocus, Binding::Custom(Message::UpdateSession { force: true })])),
                 _ => Binding::from_key_press(key_press),
             }
         })
@@ -172,7 +228,7 @@ fn render_input_tab<'a>(context: &'a Context) -> Element<'a, Message> {
         .into()
 }
 
-fn render_view_tab<'a>(context: &Context) -> Element<'a, Message> {
+fn render_items_tab<'a>(context: &Context) -> Element<'a, Message> {
     todo!()
 }
 

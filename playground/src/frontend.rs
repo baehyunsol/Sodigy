@@ -14,6 +14,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 mod input;
 mod output;
+mod tab;
+
+use tab::{SPTab, TabMessage, render_tabs};
 
 pub struct Config {
     pub session_dir: String,
@@ -43,12 +46,34 @@ pub fn run(config: Config) {
 struct Context {
     input_context: input::Context,
     output_context: output::Context,
+    bar_position: i8,
     zoom: f32,
     window_size: Size,
     notifications: Vec<(String, usize, Color)>,
 }
 
 impl Context {
+    pub fn move_bar(&mut self, d: i8) -> Task<Message> {
+        self.bar_position += d;
+
+        if self.bar_position == 0 {
+            self.bar_position = 1;
+            Task::done(Message::Notify(String::from("That's far too left!")))
+        } else if self.bar_position == 6 {
+            self.bar_position = 5;
+            Task::done(Message::Notify(String::from("That's far too right!")))
+        } else {
+            Task::none()
+        }
+    }
+
+    pub fn get_section_widths(&self) -> (f32, f32) {
+        (
+            self.window_size.width * self.bar_position as f32 / 6.0,
+            self.window_size.width * (6 - self.bar_position) as f32 / 6.0,
+        )
+    }
+
     pub fn notify(&mut self, message: String, color: Color) {
         self.notifications.push((message, 60, color));
 
@@ -80,10 +105,12 @@ impl Context {
     }
 }
 
+#[derive(Clone)]
 enum Message {
     Tick,
     KeyPressed { key: Key, modifiers: Modifiers },
     WindowResized(Size),
+    MoveBar(i8),
     InputMessage(input::Message),
     OutputMessage(output::Message),
     Notify(String),
@@ -96,6 +123,7 @@ fn boot(config: &Config) -> Context {
     Context {
         input_context: input::boot(config.length_limit, &config.session_dir, window_size),
         output_context: output::boot(&config.session_dir, window_size),
+        bar_position: 4,
         zoom: 1.0,
         window_size,
         notifications: vec![],
@@ -133,6 +161,7 @@ fn update(context: &mut Context, message: Message) -> Task<Message> {
             context.window_size = size;
             Task::none()
         },
+        Message::MoveBar(d) => context.move_bar(d),
         Message::InputMessage(input::Message::UpdatedSession(id)) => {
             context.output_context.session_id = Some(id);
             Task::none()
@@ -147,13 +176,16 @@ fn update(context: &mut Context, message: Message) -> Task<Message> {
         },
         Message::InputMessage(msg) => input::update(&mut context.input_context, msg).map(Message::InputMessage),
         Message::OutputMessage(msg) => output::update(&mut context.output_context, msg).map(Message::OutputMessage),
-        Message::Notify(msg) => todo!(),
+        Message::Notify(msg) => {
+            context.notify(msg, white());
+            Task::none()
+        },
         Message::None => Task::none(),
     }
 }
 
 fn view<'a>(context: &'a Context) -> Element<'a, Message> {
-    let (w1, w2) = (context.window_size.width * 0.63, context.window_size .width * 0.3);
+    let (w1, w2) = context.get_section_widths();
     let sections = Row::from_vec(vec![
         Container::new(
             input::view(&context.input_context).map(Message::InputMessage)
@@ -161,16 +193,30 @@ fn view<'a>(context: &'a Context) -> Element<'a, Message> {
             .width(w1)
             .into(),
         Container::new(
+            Column::from_vec(vec![
+                Space::new().height(60.0 * context.zoom).into(),
+                button("<-", Message::MoveBar(-1), blue(), context.zoom).into(),
+                Space::new().height(60.0 * context.zoom).into(),
+                button("->", Message::MoveBar(1), blue(), context.zoom).into(),
+            ])
+                .spacing(6.0 * context.zoom)
+                .align_x(Horizontal::Center)
+                .width(context.window_size.width * 0.06)
+        )
+            .width(context.window_size.width * 0.06)
+            .into(),
+        Container::new(
             output::view(&context.output_context).map(Message::OutputMessage)
         )
             .width(w2)
             .into(),
     ])
-        .padding(4.0 * context.zoom)
-        .spacing(context.window_size.width * 0.03);
+        .padding(4.0 * context.zoom);
 
     Stack::from_vec(vec![
-        sections.into(),
+        Container::new(sections)
+            .style(|_| set_bg(black()))
+            .into(),
         render_notifications(context),
     ]).into()
 }

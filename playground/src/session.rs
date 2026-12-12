@@ -121,10 +121,10 @@ impl Session {
 // It's like `sodigy_subprocess::Output`, but it implements serde.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Output {
-    status: Option<i32>,
-    stdout: String,
-    stderr: String,
-    elapsed_ms: u64,
+    pub status: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+    pub elapsed_ms: u64,
 }
 
 impl From<sodigy_subprocess::Output> for Output {

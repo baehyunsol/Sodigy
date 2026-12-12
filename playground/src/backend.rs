@@ -8,10 +8,12 @@ use sodigy_fs_api::{
     exists,
     file_name,
     join,
+    join3,
     read_bytes,
     read_dir,
     remove_dir_all,
     write_bytes,
+    write_string,
 };
 use sodigy_subprocess::{self as subprocess, SubprocessError};
 use std::collections::HashSet;
@@ -118,18 +120,29 @@ impl Backend {
 
     fn run_session(&self, session: &mut Session) -> Result<(), Error> {
         let project_dir = join(&self.project_dir, "tmp")?;
+        write_string(
+            &join3(&project_dir, "src", "lib.sdg")?,
+            &session.code,
+            WriteMode::CreateOrTruncate,
+        )?;
+
+        let optimization_flag = if session.optimize {
+            "--release"
+        } else {
+            "--"
+        };
 
         // let's hope the incremental compilation saves some time...
         let compile_result = match subprocess::run(
             &self.sodigy_bin,
-            &["build", "--emit=bytecode-exe", "-o=bytecode-exe"],
+            &["build", "--emit=bytecode-exe", "-o=bytecode-exe", "--color=never", optimization_flag],
             &project_dir,
             self.timeout,
             false,
-            true,
+            false,
         ) {
             Ok(result) => {
-                session.compile_pass = Some(true);
+                session.compile_pass = Some(result.success());
                 result
             },
             Err(SubprocessError::Timeout) => {
@@ -144,9 +157,14 @@ impl Backend {
         session.compile_timeout = Some(false);
         session.compile_result = Some(compile_result.into());
 
+        if let Some(false) = session.compile_pass {
+            session.complete = true;
+            return Ok(());
+        }
+
         subprocess::run(
             &self.sodigy_bin,
-            &["build", "--emit=bytecode-json", "-o=bytecode-json"],
+            &["build", "--emit=bytecode-json", "-o=bytecode-json", optimization_flag],
             &project_dir,
             self.timeout,
             false,
@@ -176,7 +194,7 @@ impl Backend {
 
         subprocess::run(
             &self.sodigy_bin,
-            &["build", "--emit=rust-json", "-o=rust-json"],
+            &["build", "--emit=rust-json", "-o=rust-json", optimization_flag],
             &project_dir,
             self.timeout,
             false,
